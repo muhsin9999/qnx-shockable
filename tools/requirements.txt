@@ -1,0 +1,4 @@
+numpy
+scipy
+wfdb
+scikit-learn

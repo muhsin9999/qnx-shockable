@@ -1,0 +1,126 @@
+{
+  "method": "5-fold cross-validation grouped by record; 8-second decisions (mean of two 4-second window probabilities); threshold 0.5",
+  "databases": [
+    "PhysioNet cudb (35 records)",
+    "PhysioNet vfdb (22 records)"
+  ],
+  "cross_validation": {
+    "shockable_sensitivity": {
+      "value": 0.8428518103770063,
+      "n": 2679
+    },
+    "VF_sensitivity": {
+      "value": 0.8819538670284939,
+      "n": 1474
+    },
+    "VT_sensitivity": {
+      "value": 0.7950207468879668,
+      "n": 1205
+    },
+    "nonshockable_specificity": {
+      "value": 0.9715439519158527,
+      "n": 10648
+    },
+    "NSR_specificity": {
+      "value": 0.9645818692902319,
+      "n": 7115
+    },
+    "other_nonshockable_specificity": {
+      "value": 0.9855646759128219,
+      "n": 3533
+    }
+  },
+  "cross_database": {
+    "train_vfdb_test_cudb": {
+      "shockable_sensitivity": {
+        "value": 0.7394957983193278,
+        "n": 833
+      },
+      "VF_sensitivity": {
+        "value": 0.7391826923076923,
+        "n": 832
+      },
+      "VT_sensitivity": {
+        "value": 1.0,
+        "n": 1
+      },
+      "nonshockable_specificity": {
+        "value": 0.9744318181818182,
+        "n": 3168
+      },
+      "NSR_specificity": {
+        "value": 0.9760262725779967,
+        "n": 3045
+      },
+      "other_nonshockable_specificity": {
+        "value": 0.9349593495934959,
+        "n": 123
+      }
+    },
+    "train_cudb_test_vfdb": {
+      "shockable_sensitivity": {
+        "value": 0.7795232936078007,
+        "n": 1846
+      },
+      "VF_sensitivity": {
+        "value": 0.838006230529595,
+        "n": 642
+      },
+      "VT_sensitivity": {
+        "value": 0.7483388704318937,
+        "n": 1204
+      },
+      "nonshockable_specificity": {
+        "value": 0.9709893048128342,
+        "n": 7480
+      },
+      "NSR_specificity": {
+        "value": 0.9508599508599509,
+        "n": 4070
+      },
+      "other_nonshockable_specificity": {
+        "value": 0.9950146627565982,
+        "n": 3410
+      }
+    }
+  },
+  "normal_rhythm_false_alarms_by_record": {
+    "vfdb_418": 127,
+    "cudb_cu19": 41,
+    "cudb_cu26": 20,
+    "vfdb_419": 18,
+    "cudb_cu28": 10,
+    "cudb_cu30": 8,
+    "cudb_cu13": 6,
+    "cudb_cu27": 5,
+    "cudb_cu34": 5,
+    "cudb_cu14": 3,
+    "cudb_cu05": 2,
+    "vfdb_609": 2,
+    "cudb_cu06": 1,
+    "cudb_cu09": 1,
+    "cudb_cu10": 1,
+    "cudb_cu21": 1,
+    "cudb_cu31": 1
+  },
+  "aha_goals": {
+    "VF_sensitivity": 0.9,
+    "VT_sensitivity": 0.75,
+    "NSR_specificity": 0.99,
+    "other_nonshockable_specificity": 0.95
+  },
+  "features": [
+    "leak",
+    "tcsc",
+    "kurt",
+    "domf",
+    "vfband",
+    "bpm",
+    "rrcv",
+    "logamp",
+    "psr",
+    "slope",
+    "sampen",
+    "beatcorr"
+  ]
+}
