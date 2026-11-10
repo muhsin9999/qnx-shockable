@@ -29,3 +29,29 @@ check: build/test_advisor
 	./build/test_advisor
 
 .PHONY: check
+
+# ---- QNX 8.0 build (x86_64 target). Needs: source ~/qnx800/qnxsdp-env.sh ----
+QCC     = qcc -Vgcc_ntox86_64
+QCFLAGS = -std=gnu99 -O2 -Wall -Wextra
+QOUT    = build/qnx
+QBINS   = $(QOUT)/ecg-adc $(QOUT)/shockable $(QOUT)/telemetry $(QOUT)/hog
+
+qnx: $(QBINS)
+
+$(QOUT)/ecg-adc: src/qnx/ecg-adc.c src/qnx/ipc.h
+	@mkdir -p $(QOUT)
+	$(QCC) $(QCFLAGS) -Isrc/qnx -o $@ src/qnx/ecg-adc.c
+
+$(QOUT)/shockable: src/qnx/shockable.c src/qnx/ipc.h $(ENGINE) $(HDRS)
+	@mkdir -p $(QOUT)
+	$(QCC) $(QCFLAGS) -Isrc/qnx $(INC) -o $@ src/qnx/shockable.c $(ENGINE) -lm
+
+$(QOUT)/telemetry: src/qnx/telemetry.c src/qnx/ipc.h src/telemetry/sse.c src/telemetry/sse.h
+	@mkdir -p $(QOUT)
+	$(QCC) $(QCFLAGS) -Isrc/qnx $(INC) -o $@ src/qnx/telemetry.c src/telemetry/sse.c -lsocket
+
+$(QOUT)/hog: src/qnx/hog.c
+	@mkdir -p $(QOUT)
+	$(QCC) $(QCFLAGS) -o $@ src/qnx/hog.c
+
+.PHONY: qnx
