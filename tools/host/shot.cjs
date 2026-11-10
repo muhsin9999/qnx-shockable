@@ -1,5 +1,5 @@
 // Screenshot the monitor at intervals: node shot.cjs <url> <outprefix> <seconds...>
-const { chromium } = require('/home/momoh_mustapha/projects/cleared/node_modules/playwright');
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 (async () => {
   const [url, out, ...times] = process.argv.slice(2);
   const b = await chromium.launch({ headless: true });
