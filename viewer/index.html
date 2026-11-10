@@ -246,6 +246,7 @@
   // animation frame then copies it and strokes the whole trace in one path,
   // so the line has the same weight everywhere.
   let paper = null, dirty = true;
+  const shockMarks = [];                          // {n, synced}: drawn where each shock fired
   function buildPaper() {
     const dpr = window.devicePixelRatio || 1;
     paper = document.createElement('canvas');
@@ -289,6 +290,18 @@
         if (!pen) { ctx.moveTo(px, py); pen = true; } else ctx.lineTo(px, py);
       }
       ctx.stroke();
+      ctx.font = '600 11px "IBM Plex Mono", monospace';
+      for (const m of shockMarks) {
+        if (lastN - m.n > SWEEP - GAP || m.n > lastN) continue;   // scrolled off the sweep
+        const px = x(m.n % SWEEP);
+        ctx.strokeStyle = css('--alert'); ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.moveTo(px, 22); ctx.lineTo(px, H); ctx.stroke(); ctx.setLineDash([]);
+        const label = m.synced ? '⚡ SYNC SHOCK' : '⚡ SHOCK';
+        const tw = ctx.measureText(label).width + 12;
+        const lx = Math.min(px - 6, W - tw - 4);
+        ctx.fillStyle = css('--alert'); ctx.fillRect(lx, 4, tw, 18);
+        ctx.fillStyle = '#fff'; ctx.fillText(label, lx + 6, 17);
+      }
     }
     requestAnimationFrame(frame);
   }
@@ -391,6 +404,8 @@
     state = m.state; stateN = m.n;
     $('shocks').textContent = m.shocks;
     if (m.shocked) {
+      shockMarks.push({ n: m.n, synced: !!m.synced }); dirty = true;
+      while (shockMarks.length > 6) shockMarks.shift();
       $('sync').textContent = m.synced ? 'Synchronised' : 'Unsynchronised';
       $('syncNote').textContent = m.synced ? 'Fired on a QRS onset, away from the T wave' : 'No regular QRS to sync to';
       $('flash').classList.add('on'); setTimeout(() => $('flash').classList.remove('on'), 120);
@@ -482,7 +497,7 @@
     es.addEventListener('ecg', e => {
       const m = JSON.parse(e.data);
       if (lastN >= 0 && m.n < lastN - 10) {          // stream restarted
-        buf.fill(NaN); wins.length = 0; firstN = -1; redraw();
+        buf.fill(NaN); wins.length = 0; shockMarks.length = 0; firstN = -1; redraw();
       }
       addSamples(m.n, m.s);
       m.b.forEach(beat);
