@@ -153,7 +153,12 @@ int main(int argc, char **argv)
         int n = (int)(got / (ssize_t)sizeof buf[0]);
         for (int j = 0; j < n; j++) {
             const ecg_sample_t *s = &buf[j];
-            if (!have_base) { base = s->index; have_base = 1; off = first + (long)base; }
+            if (!have_base) {
+                base = s->index; have_base = 1; off = first + (long)base;
+                /* Announce this start, so a restart (e.g. by SLM) is visible. */
+                snprintf(msg, sizeof msg, "{\"n\":%ld,\"pid\":%d}", off, (int)getpid());
+                publish("boot", msg);
+            }
             uint32_t i = s->index - base;                /* engine sample index */
             if (s->flags & ECG_F_OVERRUN) overruns++;
             if (i >= SHOCK_FS && s->t_acq_ns > s->t_due_ns && s->t_acq_ns - s->t_due_ns > max_tick)

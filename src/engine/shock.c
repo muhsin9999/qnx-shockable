@@ -47,6 +47,22 @@ static float bandpass(shock_engine_t *e, float x)
     return x;
 }
 
+/* Start the filter in its steady state for a constant input x, as if the
+ * signal had always been at that level. Without this, a freshly started
+ * analyser (first boot, or a restart by SLM) shows a ringing transient
+ * from the electrode's DC offset for about half a second. */
+static void bandpass_prime(shock_engine_t *e, float x)
+{
+    for (int s = 0; s < 2; s++) {
+        const float *c = SOS[s];
+        float g = (c[0] + c[1] + c[2]) / (c[3] + c[4] + c[5]);   /* DC gain */
+        float y = g * x;
+        e->z[s][1] = c[2] * x - c[5] * y;
+        e->z[s][0] = y - c[0] * x;
+        x = y;
+    }
+}
+
 static inline float hist_at(const shock_engine_t *e, uint32_t idx)
 {
     return e->hist[idx % SHOCK_HIST];
@@ -334,6 +350,7 @@ int shock_push(shock_engine_t *e, int16_t uv, uint32_t *beat_sample,
 {
     int ev = 0;
     uint32_t idx = e->n;
+    if (e->n == 0) bandpass_prime(e, (float)uv * 0.001f);
     float y = bandpass(e, (float)uv * 0.001f);   /* uV -> mV */
     e->hist[idx % SHOCK_HIST] = y;
 

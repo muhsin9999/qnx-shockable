@@ -13,10 +13,10 @@ Measured on patients the model never saw: 5-fold cross-validation grouped by rec
 
 | Rhythm | Result | AHA performance goal |
 |---|---|---|
-| Ventricular fibrillation / flutter: shock advised | 88.2% | > 90% (not met) |
-| Ventricular tachycardia: shock advised | 79.5% | > 75% (met) |
+| Ventricular fibrillation / flutter: shock advised | 88.0% | > 90% (not met) |
+| Ventricular tachycardia: shock advised | 79.4% | > 75% (met) |
 | Normal sinus rhythm: no shock | 96.5% | > 99% (not met) |
-| Other non-shockable rhythms: no shock | 98.6% | > 95% (met) |
+| Other non-shockable rhythms: no shock | 98.5% | > 95% (met) |
 
 Most normal-rhythm false alarms come from a single recording (vfdb 418), whose labelled-normal rhythm is a fast, wide-complex rhythm.
 

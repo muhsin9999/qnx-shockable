@@ -10,9 +10,12 @@
 #     two analysers read the same /dev/ecg0 at once: one at ordinary
 #     priority 10, one at SCHED_FIFO 40. The load is switched on and off
 #     from the experiment page (http://<target>:8080/experiment).
+#   run.sh slm [demo]
+#     the RT system launched and supervised by QNX SLM (System Launch and
+#     Monitor): any process that dies is restarted. Try: slay -s SEGV shockable
 # Stop everything with: run.sh stop
 cd /data/shockable || exit 1
-function stop_all { for p in shockable ecg-adc telemetry hog; do slay -Q $p >/dev/null 2>&1; done; sleep 1; }
+function stop_all { for p in slm shockable ecg-adc telemetry hog; do slay -Q $p >/dev/null 2>&1; done; sleep 1; }
 [ "$1" = stop ] && { stop_all; exit 0; }
 MODE=${1:-rt}; DEMO=${2:-vf}; LOAD=${3:-none}
 case $DEMO in
@@ -21,6 +24,31 @@ case $DEMO in
   *)  echo "unknown demo $DEMO"; exit 2 ;;
 esac
 stop_all
+if [ "$MODE" = slm ]; then
+  CFG=/tmp/shockable-slm.xml
+  cat > $CFG <<EOF
+<SLM:system>
+  <SLM:component name="telemetry">
+    <SLM:command>/data/shockable/telemetry</SLM:command>
+    <SLM:args>-w /data/shockable/index.html</SLM:args>
+    <SLM:repair>restart</SLM:repair>
+  </SLM:component>
+  <SLM:component name="ecg-adc">
+    <SLM:command>/data/shockable/ecg-adc</SLM:command>
+    <SLM:args>-r /data/shockable/$REC.raw -s $START -l</SLM:args>
+    <SLM:waitfor wait="pathname">/dev/ecg0</SLM:waitfor>
+    <SLM:repair>restart</SLM:repair>
+  </SLM:component>
+  <SLM:component name="shockable">
+    <SLM:depend>ecg-adc</SLM:depend>
+    <SLM:command>/data/shockable/shockable</SLM:command>
+    <SLM:args>-p 40 -s $START -t /data/shockable/labels.csv -r $REC -L "supervised by SLM"</SLM:args>
+    <SLM:repair>restart</SLM:repair>
+  </SLM:component>
+</SLM:system>
+EOF
+  exec ./slm -V $CFG
+fi
 if [ "$MODE" = experiment ]; then
   ./telemetry -w /data/shockable/index.html -H /data/shockable/hog \
       -R /shockable-tel-naive:naive -R /shockable-tel-rt:rt &

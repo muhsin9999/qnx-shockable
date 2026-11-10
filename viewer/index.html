@@ -108,6 +108,11 @@
   .ladder p { font-size: 13px; color: var(--muted); line-height: 1.4; }
 
   main { overflow: hidden; }
+  .notice { display: flex; align-items: center; gap: 10px; padding: 9px 32px; background: #FFF7E0; color: #6B4E00; border-bottom: 1px solid #EBD9A6; font-size: 13px; }
+  .notice[hidden] { display: block; height: 0; padding: 0; border: 0; overflow: hidden; }
+  .notice b { font-weight: 600; }
+  .notice code { font-family: var(--mono); font-size: 12px; }
+  body { grid-template-rows: auto auto auto 1fr auto; }
   @media (max-height: 860px) {
     .status { padding: 8px 32px; }
     .msg { padding: 12px 32px; }
@@ -157,6 +162,8 @@
     <div class="track"><div class="fill" id="sideFill"></div></div>
   </div>
 </section>
+
+<div class="notice" id="notice" hidden></div>
 
 <main>
   <div class="wave">
@@ -506,6 +513,25 @@
     es.addEventListener('win', e => win(JSON.parse(e.data)));
     es.addEventListener('state', e => setState(JSON.parse(e.data)));
     es.addEventListener('stats', e => proof(JSON.parse(e.data)));
+    es.addEventListener('boot', e => boot(JSON.parse(e.data)));
+  }
+
+  // A new analyser process started. If the stream was already running, the
+  // old one died and was restarted (by SLM): say so, and say what was lost.
+  let noticeTimer = null;
+  function boot(b) {
+    if (lastN >= 0 && b.n > lastN) {
+      const lost = b.n - lastN - 1, ms = Math.round(lost / FS * 1000);
+      const el = $('notice');
+      el.innerHTML = `<b>Analyser restarted by QNX SLM.</b> New process <code>pid ${b.pid}</code> back after about ${ms} ms; `
+        + `${lost} samples were not analysed. Analysis starts again.`;
+      el.hidden = false;
+      clearTimeout(noticeTimer);
+      noticeTimer = setTimeout(() => { el.hidden = true; }, 25000);
+    }
+    state = 'ANALYZING'; stateN = b.n; lastWasShock = false;
+    beats.length = 0; $('bpm').textContent = '---';    // the new process starts its beat history afresh
+    showState();
   }
   setInterval(drawRhythm, 500);
   window.addEventListener('resize', resize);

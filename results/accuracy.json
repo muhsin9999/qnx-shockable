@@ -6,15 +6,15 @@
   ],
   "cross_validation": {
     "shockable_sensitivity": {
-      "value": 0.8428518103770063,
+      "value": 0.8413587159387831,
       "n": 2679
     },
     "VF_sensitivity": {
-      "value": 0.8819538670284939,
+      "value": 0.8799185888738128,
       "n": 1474
     },
     "VT_sensitivity": {
-      "value": 0.7950207468879668,
+      "value": 0.7941908713692946,
       "n": 1205
     },
     "nonshockable_specificity": {
@@ -22,22 +22,22 @@
       "n": 10648
     },
     "NSR_specificity": {
-      "value": 0.9645818692902319,
+      "value": 0.964722417427969,
       "n": 7115
     },
     "other_nonshockable_specificity": {
-      "value": 0.9855646759128219,
+      "value": 0.9852816303424852,
       "n": 3533
     }
   },
   "cross_database": {
     "train_vfdb_test_cudb": {
       "shockable_sensitivity": {
-        "value": 0.7394957983193278,
+        "value": 0.7406962785114045,
         "n": 833
       },
       "VF_sensitivity": {
-        "value": 0.7391826923076923,
+        "value": 0.7403846153846154,
         "n": 832
       },
       "VT_sensitivity": {
@@ -45,11 +45,11 @@
         "n": 1
       },
       "nonshockable_specificity": {
-        "value": 0.9744318181818182,
+        "value": 0.9693813131313131,
         "n": 3168
       },
       "NSR_specificity": {
-        "value": 0.9760262725779967,
+        "value": 0.9707717569786535,
         "n": 3045
       },
       "other_nonshockable_specificity": {
@@ -59,42 +59,42 @@
     },
     "train_cudb_test_vfdb": {
       "shockable_sensitivity": {
-        "value": 0.7795232936078007,
+        "value": 0.8071505958829902,
         "n": 1846
       },
       "VF_sensitivity": {
-        "value": 0.838006230529595,
+        "value": 0.8504672897196262,
         "n": 642
       },
       "VT_sensitivity": {
-        "value": 0.7483388704318937,
+        "value": 0.7840531561461794,
         "n": 1204
       },
       "nonshockable_specificity": {
-        "value": 0.9709893048128342,
+        "value": 0.9699197860962567,
         "n": 7480
       },
       "NSR_specificity": {
-        "value": 0.9508599508599509,
+        "value": 0.9491400491400491,
         "n": 4070
       },
       "other_nonshockable_specificity": {
-        "value": 0.9950146627565982,
+        "value": 0.9947214076246335,
         "n": 3410
       }
     }
   },
   "normal_rhythm_false_alarms_by_record": {
-    "vfdb_418": 127,
-    "cudb_cu19": 41,
-    "cudb_cu26": 20,
+    "vfdb_418": 131,
+    "cudb_cu19": 42,
+    "cudb_cu26": 18,
     "vfdb_419": 18,
-    "cudb_cu28": 10,
+    "cudb_cu28": 8,
     "cudb_cu30": 8,
     "cudb_cu13": 6,
     "cudb_cu27": 5,
-    "cudb_cu34": 5,
     "cudb_cu14": 3,
+    "cudb_cu34": 3,
     "cudb_cu05": 2,
     "vfdb_609": 2,
     "cudb_cu06": 1,
