@@ -135,7 +135,7 @@ int main(int argc, char **argv)
 
     const uint64_t period = 1000000000ull / SHOCK_FS;
     static uint32_t hist[HBINS + 1];
-    uint64_t max_late = 0, sum_late = 0;
+    uint64_t max_late = 0, sum_late = 0, max_tick = 0;
     uint32_t missed = 0, nproc = 0, overruns = 0;
     int16_t chunk[10];
     int nchunk = 0, nb = 0;
@@ -153,6 +153,8 @@ int main(int argc, char **argv)
             if (!have_base) { base = s->index; have_base = 1; }
             uint32_t i = s->index - base;                /* engine sample index */
             if (s->flags & ECG_F_OVERRUN) overruns++;
+            if (i >= SHOCK_FS && s->t_acq_ns > s->t_due_ns && s->t_acq_ns - s->t_due_ns > max_tick)
+                max_tick = s->t_acq_ns - s->t_due_ns;          /* timer lateness, after 1 s warm-up */
 
             uint32_t beat;
             shock_window_t w;
@@ -208,20 +210,22 @@ int main(int argc, char **argv)
                 }
                 snprintf(msg, sizeof msg,
                          "{\"n\":%ld,\"deadline_us\":%llu,\"max_late_us\":%.1f,\"mean_late_us\":%.1f,"
-                         "\"p99_us\":%u,\"missed\":%u,\"overruns\":%u,\"processed\":%u,"
+                         "\"p99_us\":%u,\"missed\":%u,\"overruns\":%u,\"processed\":%u,\"tick_late_us\":%.1f,"
                          "\"platform\":\"qnx\",\"load\":\"%s%s%s\"}",
                          g, (unsigned long long)(period / 1000), max_late / 1000.0,
-                         (double)sum_late / nproc / 1000.0, p99, missed, overruns, nproc,
+                         (double)sum_late / nproc / 1000.0, p99, missed, overruns, nproc, max_tick / 1000.0,
                          mode, load_txt ? " · " : "", load_txt ? load_txt : "");
                 publish("stats", msg);
                 if (i % (60 * SHOCK_FS) == SHOCK_FS - 1)
-                    fprintf(stderr, "shockable: %u samples, worst %.1f us, mean %.1f us, p99 <= %u us, missed %u\n",
-                            nproc, max_late / 1000.0, (double)sum_late / nproc / 1000.0, p99, missed);
+                    fprintf(stderr, "shockable: %u samples, worst %.1f us, mean %.1f us, p99 <= %u us, missed %u, timer late <= %.1f us\n",
+                            nproc, max_late / 1000.0, (double)sum_late / nproc / 1000.0, p99, missed, max_tick / 1000.0);
             }
         }
     }
-    fprintf(stderr, "shockable: stopped after %u samples; worst %.1f us, mean %.1f us, missed %u, overruns %u, shocks %u\n",
-            nproc, max_late / 1000.0, nproc ? (double)sum_late / nproc / 1000.0 : 0.0, missed, overruns, adv.shocks);
+    fprintf(stderr, "shockable: stopped after %u samples; worst %.1f us, mean %.1f us, missed %u, overruns %u, "
+            "timer late <= %.1f us, shocks %u\n",
+            nproc, max_late / 1000.0, nproc ? (double)sum_late / nproc / 1000.0 : 0.0, missed, overruns,
+            max_tick / 1000.0, adv.shocks);
     close(fd);
     return 0;
 }

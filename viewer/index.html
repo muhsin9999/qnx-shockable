@@ -299,7 +299,9 @@
     document.getElementById('missed').innerHTML = s.missed + '<small>of ' + s.processed.toLocaleString() + '</small>';
     document.getElementById('missbox').className = 'stat ' + (s.missed ? 'bad' : 'ok');
     document.getElementById('worstbox').className = 'stat ' + (s.max_late_us > s.deadline_us ? 'bad' : 'ok');
-    document.getElementById('platform').textContent = s.platform === 'qnx' ? 'QNX 8.0 · ' + (s.load || 'no load') : 'Linux replay (development)';
+    let plat = s.platform === 'qnx' ? 'QNX 8.0 · ' + (s.load || 'no load') : 'Linux replay (development)';
+    if (s.tick_late_us != null) plat += ' · ADC timer up to ' + (s.tick_late_us / 1000).toFixed(1) + ' ms late (VM)';
+    document.getElementById('platform').textContent = plat;
   }
 
   // ---- connection ----

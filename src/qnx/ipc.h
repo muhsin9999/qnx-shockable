@@ -30,6 +30,8 @@ typedef struct {
     int16_t  uv;         /* lead voltage in microvolts                       */
     int16_t  flags;      /* ECG_F_OVERRUN: the reader fell behind the ring   */
     uint64_t t_acq_ns;   /* CLOCK_MONOTONIC time the sample was acquired     */
+    uint64_t t_due_ns;   /* when it should have been acquired (ideal 4 ms grid);
+                            t_acq - t_due is the timer's lateness           */
 } ecg_sample_t;
 
 #define ECG_F_OVERRUN 0x1

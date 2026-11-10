@@ -8,15 +8,15 @@
 #     load    hog = four busy threads at ordinary priority 10; none = no load
 # Stop everything with: run.sh stop
 cd /data/shockable || exit 1
-function stop { for p in shockable ecg-adc telemetry hog; do slay -Q $p >/dev/null 2>&1; done; sleep 1; }
-[ "$1" = stop ] && { stop; exit 0; }
+function stop_all { for p in shockable ecg-adc telemetry hog; do slay -Q $p >/dev/null 2>&1; done; sleep 1; }
+[ "$1" = stop ] && { stop_all; exit 0; }
 MODE=${1:-rt}; DEMO=${2:-vf}; LOAD=${3:-none}
 case $DEMO in
   vf) REC=cudb_cu01; START=196 ;;
   vt) REC=vfdb_420; START=1492 ;;
   *)  echo "unknown demo $DEMO"; exit 2 ;;
 esac
-stop
+stop_all
 ./telemetry -w /data/shockable/index.html &
 ./ecg-adc -r $REC.raw -s $START -l &
 waitfor /dev/ecg0 5

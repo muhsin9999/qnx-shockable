@@ -141,7 +141,8 @@ static int on_tick(message_context_t *ctp, int code, unsigned flags, void *handl
 {
     (void)ctp; (void)code; (void)flags; (void)handle;
     uint64_t t = now_ns();
-    int64_t jitter = (int64_t)(t - t_start) - (int64_t)produced * (1000000000 / FS);
+    uint64_t due = t_start + (uint64_t)produced * (1000000000 / FS);
+    int64_t jitter = (int64_t)(t - due);
     if (jitter < 0) jitter = -jitter;
     if (produced > FS && jitter > max_jitter_ns) max_jitter_ns = jitter;
 
@@ -154,6 +155,7 @@ static int on_tick(message_context_t *ctp, int code, unsigned flags, void *handl
     s->uv = sig[pos++];
     s->flags = 0;
     s->t_acq_ns = t;
+    s->t_due_ns = due;
     produced++;
 
     for (int i = 0; i < MAX_READERS; i++)
