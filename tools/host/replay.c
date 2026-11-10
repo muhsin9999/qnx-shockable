@@ -82,6 +82,13 @@ int main(int argc, char **argv)
     if (!sig || fread(sig, 2, (size_t)nsamp, f) != (size_t)nsamp) { fprintf(stderr, "read failed\n"); return 1; }
     fclose(f);
     load_truth(labels, raw);
+    char recname[64];
+    {
+        const char *b = strrchr(raw, '/');
+        snprintf(recname, sizeof recname, "%s", b ? b + 1 : raw);
+        char *dot = strrchr(recname, '.');
+        if (dot) *dot = 0;
+    }
 
     if (sse_start(port, page) != 0) { perror("sse_start"); return 1; }
     fprintf(stderr, "monitor: http://localhost:%d/\n", port);
@@ -100,7 +107,7 @@ int main(int argc, char **argv)
 
         const int64_t period = 1000000000LL / SHOCK_FS;      /* 4 ms */
         int64_t t0 = ns_now() + 200000000LL;
-        int64_t max_late = 0, sum_late = 0;
+        int64_t max_late = 0, sum_late = 0, sec_max = 0;
         uint32_t missed = 0, nproc = 0;
         int16_t chunk[10];
         int nchunk = 0;
@@ -122,6 +129,7 @@ int main(int argc, char **argv)
              * one arrives (4 ms). */
             int64_t late = ns_now() - due;
             if (late > max_late) max_late = late;
+            if (late > sec_max) sec_max = late;
             sum_late += late;
             if (late > period) missed++;
             nproc++;
@@ -160,11 +168,12 @@ int main(int argc, char **argv)
             }
             if (i % SHOCK_FS == SHOCK_FS - 1) {
                 snprintf(msg, sizeof msg,
-                         "{\"n\":%ld,\"deadline_us\":%lld,\"max_late_us\":%.1f,\"mean_late_us\":%.1f,"
-                         "\"missed\":%u,\"processed\":%u,\"platform\":\"linux-replay\"}",
+                         "{\"n\":%ld,\"deadline_us\":%lld,\"max_late_us\":%.1f,\"mean_late_us\":%.1f,\"sec_max_us\":%.1f,"
+                         "\"missed\":%u,\"processed\":%u,\"platform\":\"linux-replay\",\"rec\":\"%s\"}",
                          k, (long long)(period / 1000), max_late / 1000.0,
-                         (double)sum_late / nproc / 1000.0, missed, nproc);
+                         (double)sum_late / nproc / 1000.0, sec_max / 1000.0, missed, nproc, recname);
                 sse_publish("stats", msg);
+                sec_max = 0;
             }
         }
         if (!loop) break;

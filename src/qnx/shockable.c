@@ -135,7 +135,7 @@ int main(int argc, char **argv)
 
     const uint64_t period = 1000000000ull / SHOCK_FS;
     static uint32_t hist[HBINS + 1];
-    uint64_t max_late = 0, sum_late = 0, max_tick = 0;
+    uint64_t max_late = 0, sum_late = 0, max_tick = 0, sec_max = 0;
     uint32_t missed = 0, nproc = 0, overruns = 0;
     int16_t chunk[10];
     int nchunk = 0, nb = 0;
@@ -163,6 +163,7 @@ int main(int argc, char **argv)
 
             uint64_t late = now_ns() - s->t_acq_ns;      /* acquisition -> decision done */
             if (late > max_late) max_late = late;
+            if (late > sec_max) sec_max = late;
             sum_late += late;
             if (late > period) missed++;
             uint64_t bin = late / 10000;
@@ -210,12 +211,13 @@ int main(int argc, char **argv)
                 }
                 snprintf(msg, sizeof msg,
                          "{\"n\":%ld,\"deadline_us\":%llu,\"max_late_us\":%.1f,\"mean_late_us\":%.1f,"
-                         "\"p99_us\":%u,\"missed\":%u,\"overruns\":%u,\"processed\":%u,\"tick_late_us\":%.1f,"
-                         "\"platform\":\"qnx\",\"load\":\"%s%s%s\"}",
+                         "\"p99_us\":%u,\"sec_max_us\":%.1f,\"missed\":%u,\"overruns\":%u,\"processed\":%u,\"tick_late_us\":%.1f,"
+                         "\"platform\":\"qnx\",\"rec\":\"%s\",\"prio\":%d,\"fifo\":%d,\"load\":\"%s%s%s\"}",
                          g, (unsigned long long)(period / 1000), max_late / 1000.0,
-                         (double)sum_late / nproc / 1000.0, p99, missed, overruns, nproc, max_tick / 1000.0,
-                         mode, load_txt ? " · " : "", load_txt ? load_txt : "");
+                         (double)sum_late / nproc / 1000.0, p99, sec_max / 1000.0, missed, overruns, nproc, max_tick / 1000.0,
+                         rec ? rec : "", naive ? 10 : prio, !naive, mode, load_txt ? " · " : "", load_txt ? load_txt : "");
                 publish("stats", msg);
+                sec_max = 0;
                 if (i % (60 * SHOCK_FS) == SHOCK_FS - 1)
                     fprintf(stderr, "shockable: %u samples, worst %.1f us, mean %.1f us, p99 <= %u us, missed %u, timer late <= %.1f us\n",
                             nproc, max_late / 1000.0, (double)sum_late / nproc / 1000.0, p99, missed, max_tick / 1000.0);

@@ -3,330 +3,493 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Shockable Monitor</title>
+<title>Shockable monitor</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #07090b;
-    --panel: #0d1114;
-    --line: #1b2228;
-    --grid: #10181c;
-    --grid-major: #16232a;
-    --text: #d7e0e5;
-    --dim: #7b8a94;
-    --ecg: #3dff9a;
-    --amber: #ffb84d;
-    --red: #ff4d5e;
-    --cyan: #5ccfff;
-    --mono: "IBM Plex Mono", ui-monospace, monospace;
-    --sans: "IBM Plex Sans", system-ui, sans-serif;
+    --bg: #F3F0E8; --surface: #FBFAF6; --ink: #16181D; --muted: #6E6B63; --faint: #A29E93;
+    --line: #DCD6C8; --alert: #E8501A; --alert-tint: #FBE6DC; --ok: #2E8B57; --ok-tint: #DDEFE3;
+    --paper: #FCF3EF; --grid: #F7E3DD; --grid-major: #EDC1B8; --trace: #1A1D26; --neutral: #E6E1D5;
+    --display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+    --body: 'Inter', system-ui, sans-serif;
+    --mono: 'IBM Plex Mono', ui-monospace, monospace;
   }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); }
-  body { display: grid; grid-template-rows: auto 1fr auto; min-height: 100vh; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg); color: var(--ink); font-family: var(--body);
+    display: grid; grid-template-rows: auto auto 1fr auto; min-height: 720px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .mono { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; color: var(--muted); text-transform: uppercase; }
 
-  header { display: flex; align-items: center; gap: 16px; padding: 14px 22px; border-bottom: 1px solid var(--line); }
-  .mark { font-weight: 700; letter-spacing: .18em; font-size: 15px; }
-  .mark i { color: var(--ecg); font-style: normal; }
-  .sub { color: var(--dim); font-size: 13px; }
-  .spacer { flex: 1; }
-  .tag { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; padding: 4px 8px; border: 1px solid var(--line); border-radius: 4px; color: var(--dim); }
-  .tag.warn { color: var(--amber); border-color: #4a3818; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); display: inline-block; margin-right: 6px; vertical-align: 1px; }
-  .live .dot { background: var(--ecg); box-shadow: 0 0 8px var(--ecg); }
+  /* status line */
+  .status { display: flex; justify-content: space-between; align-items: center; padding: 12px 32px; border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand svg { width: 34px; height: 34px; display: block; }
+  .brand b { font-family: var(--display); font-weight: 700; font-size: 25px; letter-spacing: .02em; }
+  .device { display: flex; align-items: center; gap: 28px; }
+  .device .kv { display: flex; align-items: baseline; gap: 8px; }
+  .device .kv span:last-child { font-family: var(--mono); font-size: 13px; font-weight: 600; }
+  .nmd { color: var(--alert); font-size: 12px; font-weight: 500; }
 
-  main { display: grid; grid-template-columns: 1fr 340px; gap: 0; min-height: 0; }
-  .scope { position: relative; border-right: 1px solid var(--line); min-height: 320px; }
-  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-  .scope { display: grid; grid-template-rows: 36px 1fr; }
-  .scope .bar-top { display: flex; justify-content: space-between; align-items: center; padding: 0 16px; border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 12px; color: var(--dim); }
-  .scope .wrap { position: relative; }
-  .scope .truth b { color: var(--text); font-weight: 500; }
+  /* message bar: the device's voice prompt */
+  .msg { display: flex; align-items: center; gap: 28px; padding: 18px 32px; background: var(--neutral); color: var(--ink); transition: background .25s, color .25s; }
+  .msg .text { flex: 1; min-width: 0; }
+  .msg h1 { font-family: var(--display); font-weight: 700; font-size: 46px; line-height: 1; letter-spacing: .03em; }
+  .msg p { font-size: 16px; margin-top: 3px; opacity: .85; }
+  .msg .side { width: 300px; }
+  .msg .side .head { display: flex; justify-content: space-between; margin-bottom: 8px; }
+  .msg .side .head span { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; font-weight: 600; }
+  .msg .track { height: 10px; border-radius: 5px; background: rgba(0,0,0,.12); overflow: hidden; }
+  .msg .fill { height: 100%; width: 0; background: currentColor; border-radius: 5px; }
+  .msg.alert { background: var(--alert); color: #fff; }
+  .msg.alert .track { background: rgba(255,255,255,.28); }
+  .msg.ok { background: var(--ok-tint); color: #17452C; }
+  .msg.dark { background: var(--ink); color: #fff; }
+  .msg.dark .track { background: rgba(255,255,255,.2); }
 
-  aside { display: grid; grid-template-rows: auto auto 1fr; background: var(--panel); }
-  .block { padding: 18px 22px; border-bottom: 1px solid var(--line); }
-  .label { font-size: 11px; letter-spacing: .14em; color: var(--dim); text-transform: uppercase; }
-  .hr { display: flex; align-items: baseline; gap: 10px; margin-top: 6px; }
-  .hr .num { font-family: var(--mono); font-size: 64px; font-weight: 500; color: var(--ecg); line-height: 1; }
-  .hr .unit { color: var(--dim); font-size: 14px; }
-  .heart { width: 14px; height: 14px; border-radius: 50%; background: var(--ecg); opacity: .15; transition: opacity .08s; margin-left: auto; align-self: center; }
-  .heart.on { opacity: 1; box-shadow: 0 0 12px var(--ecg); }
+  /* main: trace left, numbers right */
+  main { display: grid; grid-template-columns: 1fr 300px; gap: 32px; padding: 20px 32px; min-height: 0; }
+  .wave { display: grid; grid-template-rows: auto 1fr auto; gap: 10px; min-height: 0; }
+  .wave .labels { display: flex; justify-content: space-between; }
+  .strip { position: relative; border: 1px solid var(--grid-major); border-radius: 6px; overflow: hidden; background: var(--paper); min-height: 260px; }
+  .strip canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #rhythm { width: 100%; height: 30px; display: block; }
 
-  .state { margin-top: 10px; font-size: 26px; font-weight: 700; letter-spacing: .04em; }
-  .state-sub { margin-top: 6px; color: var(--dim); font-size: 14px; min-height: 20px; }
-  .bar { height: 6px; background: var(--line); border-radius: 3px; margin-top: 14px; overflow: hidden; }
-  .bar > div { height: 100%; width: 0; background: var(--cyan); transition: width .2s linear; }
-  .prob { display: flex; justify-content: space-between; margin-top: 16px; font-family: var(--mono); font-size: 12px; color: var(--dim); }
-  .prob b { color: var(--text); font-weight: 500; }
-  .pbar { height: 6px; background: var(--line); border-radius: 3px; margin-top: 6px; position: relative; }
-  .pbar > div { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ecg); border-radius: 3px; width: 0; transition: width .3s, background .3s; }
-  .pbar::after { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--dim); }
+  .nums { border-left: 1px solid var(--line); padding-left: 28px; display: flex; flex-direction: column; }
+  .blk { padding: 2px 0 18px; border-bottom: 1px solid var(--line); margin-bottom: 18px; display: flex; flex-direction: column; gap: 6px; }
+  .blk:last-child { border-bottom: 0; }
+  .big { font-family: var(--display); font-weight: 600; line-height: .9; }
+  .hr { display: flex; align-items: baseline; gap: 8px; }
+  .hr .big { font-size: 84px; }
+  .unit { color: var(--muted); font-size: 15px; }
+  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .dec { font-size: 36px; white-space: nowrap; }
+  .pv { white-space: nowrap; }
+  .pv { font-family: var(--mono); font-size: 13px; font-weight: 600; }
+  .ptrack { position: relative; height: 6px; border-radius: 3px; background: #E8E3D7; overflow: hidden; margin-top: 4px; }
+  .ptrack i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--faint); transition: width .4s; }
+  .ptrack b { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: var(--bg); }
+  .lab { display: flex; align-items: baseline; gap: 10px; }
+  .lab .big { font-size: 40px; }
+  .note { color: var(--muted); font-size: 13px; line-height: 1.4; }
+  .agree { font-size: 13px; font-weight: 600; min-height: 18px; }
+  .agree.yes { color: var(--ok); } .agree.no { color: var(--alert); }
+  .sync .big { font-size: 28px; line-height: 1; }
 
-  .history { padding: 18px 22px; min-height: 0; }
-  .wins { display: grid; grid-template-columns: repeat(20, 1fr); gap: 3px; margin-top: 12px; }
-  .win { height: 26px; border-radius: 2px; background: var(--line); position: relative; }
-  .win.s { background: var(--red); }
-  .win.n { background: #1f4d36; }
-  .win .t { position: absolute; bottom: -15px; left: 0; right: 0; text-align: center; font-family: var(--mono); font-size: 8px; color: var(--dim); }
-  .legend { display: flex; gap: 14px; margin-top: 26px; font-size: 12px; color: var(--dim); }
-  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; background: var(--c); }
+  /* real-time proof */
+  .proof { display: grid; grid-template-columns: 190px minmax(320px, 540px) auto minmax(230px, 1fr); gap: 44px; align-items: center; padding: 20px 32px; background: var(--surface); border-top: 1px solid var(--line); }
+  .proof .title .mono { color: var(--ok); font-weight: 600; }
+  .proof .title p { font-size: 14px; line-height: 1.4; margin-top: 6px; }
+  .chart > .mono { font-size: 10px; display: block; margin-bottom: 6px; }
+  .plot { position: relative; height: 84px; display: flex; align-items: flex-end; gap: 3px; }
+  .plot i { flex: 1; min-height: 2px; background: var(--ok); border-radius: 1px; }
+  .plot i.bad { background: var(--alert); }
+  .plot .dl { position: absolute; left: 0; right: 0; top: 16.8px; border-top: 1.5px solid var(--alert); }
+  .plot .dl span { position: absolute; right: 0; top: -17px; background: var(--surface); padding-left: 6px; font-family: var(--mono); font-size: 10px; letter-spacing: .08em; color: var(--alert); font-weight: 600; }
+  .counters { display: flex; gap: 28px; }
+  .counters .v { display: flex; align-items: baseline; gap: 5px; margin-top: 4px; }
+  .counters .big { font-size: 40px; }
+  .counters .mono { font-size: 10px; }
+  .vm { font-family: var(--mono); font-size: 10px; color: var(--faint); margin-top: 8px; letter-spacing: .02em; }
+  .ladder { display: flex; flex-direction: column; gap: 3px; }
+  .ladder .mono { font-size: 10px; margin-bottom: 3px; }
+  .ladder div.r { display: flex; gap: 10px; align-items: baseline; padding: 3px 8px; border-radius: 4px; font-size: 12px; }
+  .ladder .r b, .ladder .r code { font-family: var(--mono); font-size: 12px; }
+  .ladder .r span { color: var(--muted); }
+  .ladder .r.hl { background: var(--ok-tint); color: #1F5E3B; }
+  .ladder .r.hl.bad { background: var(--alert-tint); color: #9A3412; }
+  .ladder p { font-size: 13px; color: var(--muted); line-height: 1.4; }
 
-  footer { display: grid; grid-template-columns: repeat(4, 1fr) auto; border-top: 1px solid var(--line); }
-  .stat { padding: 14px 22px; border-right: 1px solid var(--line); }
-  .stat .v { font-family: var(--mono); font-size: 22px; margin-top: 4px; }
-  .stat .v small { font-size: 12px; color: var(--dim); margin-left: 4px; }
-  .stat.ok .v { color: var(--ecg); }
-  .stat.bad .v { color: var(--red); }
-  .platform { padding: 14px 22px; align-self: center; font-family: var(--mono); font-size: 12px; color: var(--dim); }
+  main { overflow: hidden; }
+  @media (max-height: 860px) {
+    .status { padding: 8px 32px; }
+    .msg { padding: 12px 32px; }
+    .msg h1 { font-size: 38px; }
+    .msg p { font-size: 14px; }
+    main { padding: 14px 32px; }
+    .hr .big { font-size: 64px; }
+    .dec, .lab .big { font-size: 30px; }
+    .sync .big { font-size: 24px; }
+    .blk { padding-bottom: 12px; margin-bottom: 12px; gap: 4px; }
+    .strip { min-height: 200px; }
+    .proof { padding: 14px 32px; }
+    .plot { height: 64px; }
+    .plot .dl { top: 12.8px; }
+    .counters .big { font-size: 34px; }
+  }
+  .flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity .5s; }
+  .flash.on { opacity: .85; transition: none; }
 
-  .flash { position: fixed; inset: 0; background: var(--red); opacity: 0; pointer-events: none; transition: opacity .5s; display: grid; place-items: center; }
-  .flash.on { opacity: .9; transition: none; }
-  .flash div { font-size: 54px; font-weight: 700; letter-spacing: .08em; color: #fff; text-align: center; }
-  .flash small { display: block; font-size: 18px; font-weight: 500; letter-spacing: .02em; margin-top: 10px; }
-
-  .s-ANALYZING { color: var(--cyan); }
-  .s-CHARGING, .s-READY { color: var(--amber); }
-  .s-SHOCK, .s-ABORT { color: var(--red); }
-  .s-NO_SHOCK, .s-CPR { color: var(--text); }
-
-  @media (max-width: 860px) {
+  @media (max-width: 1100px) {
     main { grid-template-columns: 1fr; }
-    .scope { min-height: 260px; border-right: 0; border-bottom: 1px solid var(--line); }
-    footer { grid-template-columns: 1fr 1fr; }
-    .platform { grid-column: 1 / -1; }
-    header { flex-wrap: wrap; padding: 12px 16px; }
+    .nums { border-left: 0; padding-left: 0; flex-direction: row; flex-wrap: wrap; gap: 24px; }
+    .blk { border: 0; margin: 0; }
+    .proof { grid-template-columns: 1fr 1fr; }
+    .msg .side { width: 200px; }
   }
 </style>
 </head>
 <body>
-<header>
-  <div class="mark">SHOCK<i>ABLE</i></div>
-  <div class="sub">AED rhythm analysis &middot; real-time on QNX</div>
-  <div class="spacer"></div>
-  <div class="tag" id="conn"><span class="dot"></span>CONNECTING</div>
-  <div class="tag warn">NOT A MEDICAL DEVICE</div>
+
+<header class="status">
+  <div class="brand"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="34" height="34" viewBox="0 0 34 34"><defs><clipPath id="c1"><rect width="34" height="34"/></clipPath></defs><g clip-path="url(#c1)"><path transform="translate(4.2537 9.0995)" d="M6.707 7.643l1.03-5.648c.05-.276 .26-1.672 .357-1.841 .04-.07 .115-.125 .192-.145 .078-.021 .165-.004 .234 .037 .081 .048 .127 .123 .152 .212 .062 .218 .076 .462 .108 .687 .05 .347 .107 .691 .16 1.037l.518 3.398c.067 .467 .136 .933 .208 1.399 .04 .268 .084 .592 .144 .851 .037-.12 .098-.254 .145-.374 .197-.508 .394-1.018 .608-1.52 .152-.357 .554-.31 .873-.31l.691 .001c.654-.001 1.394-.021 2.039 .006 .18 .077 .253 .19 .263 .387-.123 .271-.213 .284-.503 .285-.241 .001-.486 .001-.727 .002l-2.101-.001c-.104 .295-.258 .66-.373 .958l-.505 1.325c-.043 .109-.256 .682-.29 .733-.048 .07-.121 .119-.205 .134-.219 .043-.344-.072-.381-.281-.04-.226-.074-.451-.108-.678l-.216-1.427-.694-4.466c-.126 .624-.23 1.273-.342 1.903l-.719 3.991-.159 .86c-.046 .252-.056 .768-.339 .848-.091 .026-.278-.021-.321-.104-.096-.188-.119-.452-.152-.661l-.132-.858-.489-3.089c-.066-.414-.14-1.09-.235-1.466l-.006-.025-.652 1.398c-.112 .241-.228 .512-.362 .741-.037 .063-.139 .138-.204 .144-.187 .017-.401 .011-.59 .012l-1.188 .001-1.406-.002c-.241-.001-.486 .006-.726-.007-.414-.022-.397-.648 .001-.663 1.212-.046 2.432 .008 3.644-.015 .078-.162 .153-.346 .229-.512 .253-.549 .501-1.1 .743-1.654 .132-.297 .255-.605 .405-.895 .115-.225 .511-.184 .572 .088 .047 .211 .074 .415 .108 .629 .067 .408 .13 .818 .188 1.228 .061 .416 .131 .828 .194 1.243 .102 .702 .208 1.403 .319 2.104z" fill="#16181D"/><path transform="translate(6.499 12.3008)" d="M14.989 0c.012 .056 .013 .106 .013 .164-.008 .972-.003 1.946-.006 2.918l-.001 1.252c0 .291 .007 .615-.024 .902-.11 .997-.582 1.935-1.284 2.646-.714 .72-1.652 1.174-2.66 1.289-.246 .029-.549 .03-.797 .031l-3.711 .002h-1.345c-.627-.001-1.181 .018-1.796-.141-.781-.207-1.493-.617-2.065-1.187-.725-.73-1.176-1.687-1.278-2.71-.036-.364-.026-.808-.026-1.177 0-.236 .002-.467-.009-.704h.732c.008 1.531-.169 2.721 .976 3.97 .679 .742 1.625 1.184 2.63 1.229 .443 .019 .941 .01 1.388 .01l2.313-.002 1.629-.003c.589-.001 1.123 .032 1.701-.103 .644-.151 1.238-.468 1.722-.919 .684-.637 1.106-1.507 1.182-2.438 .032-.378 .01-1.034 .01-1.437l.001-1.627c.001-.334-.007-.704 .006-1.035 .128-.199 .551-.754 .699-.93z" fill="#16181D"/><path transform="translate(6.503 6.4977)" d="M4.725 .003h3.875l1.247-.002c.617-.001 1.133-.02 1.737 .134 .654 .166 1.136 .425 1.677 .817-.078 .133-.321 .44-.422 .563-.399-.252-.655-.432-1.124-.593-.729-.251-1.424-.201-2.182-.201h-2.26l-1.969 .001c-.952 .001-1.576-.048-2.474 .385-1.212 .574-2.04 1.837-2.097 3.174-.017 .397-.006 .814-.006 1.214l.002 2.157c-.242 .001-.483 0-.724-.003v-2.174c-.001-.387-.017-.948 .013-1.323 .077-1.064 .534-2.066 1.287-2.822 .743-.745 1.723-1.208 2.771-1.309 .211-.021 .436-.018 .649-.018z" fill="#16181D"/><path transform="translate(17.3588 5.564)" d="M0 5.906c.378-.532 .863-1.139 1.265-1.662l1.653-2.173c.32-.415 .637-.833 .951-1.253 .177-.239 .428-.596 .616-.818-.091 .255-.234 .555-.345 .807l-.581 1.32-.705 1.638c-.132 .308-.269 .639-.416 .938 .838 .005 1.687-.035 2.527-.04-.31 .433-.714 .921-1.044 1.351l-2.597 3.341c-.01-.197-.084-.309-.263-.386 .079-.19 .169-.373 .251-.562l.709-1.638c.111-.256 .289-.633 .377-.886-.781-.017-1.608 .033-2.398 .023z" fill="#fd4d09"/></g></svg><b>Shockable</b></div>
+  <div class="device">
+    <div class="kv"><span class="mono">Mode</span><span>AED · adult</span></div>
+    <div class="kv"><span class="mono">Elapsed</span><span id="elapsed">00:00</span></div>
+    <div class="kv"><span class="mono">Shocks</span><span id="shocks">0</span></div>
+    <span class="nmd">Not a medical device</span>
+  </div>
 </header>
 
+<section class="msg" id="msg">
+  <div class="text"><h1 id="msgTitle">CONNECTING</h1><p id="msgSub">Waiting for the ECG stream.</p></div>
+  <div class="side" id="msgSide" hidden>
+    <div class="head"><span id="sideK"></span><span id="sideV"></span></div>
+    <div class="track"><div class="fill" id="sideFill"></div></div>
+  </div>
+</section>
+
 <main>
-  <section class="scope">
-    <div class="bar-top">
-      <span>ECG &middot; 250 Hz &middot; 25 mm/s</span>
-      <span class="truth" id="truth">Recording annotation: <b>&ndash;</b></span>
+  <div class="wave">
+    <div class="labels"><span class="mono">ECG · 16 s sweep</span><span class="mono" id="source"></span></div>
+    <div class="strip"><canvas id="ecg"></canvas></div>
+    <canvas id="rhythm"></canvas>
+  </div>
+  <aside class="nums">
+    <div class="blk">
+      <span class="mono">Heart rate</span>
+      <div class="hr"><span class="big" id="bpm">---</span><span class="unit">bpm</span></div>
     </div>
-    <div class="wrap"><canvas id="ecg"></canvas></div>
-  </section>
-  <aside>
-    <div class="block">
-      <div class="label">Heart rate</div>
-      <div class="hr"><span class="num" id="bpm">--</span><span class="unit">bpm</span><span class="heart" id="heart"></span></div>
+    <div class="blk">
+      <span class="mono">Device decision</span>
+      <div class="row"><span class="big dec" id="dec">&ndash;</span><span class="pv" id="pv"></span></div>
+      <div class="ptrack"><i id="pfill"></i><b></b></div>
+      <span class="note" id="decNote">Needs 8 s of ECG</span>
     </div>
-    <div class="block">
-      <div class="label">AED</div>
-      <div class="state s-ANALYZING" id="state">ANALYZING</div>
-      <div class="state-sub" id="statesub">Do not touch the patient</div>
-      <div class="bar"><div id="progress"></div></div>
-      <div class="prob"><span>Shock probability (8 s)</span><b id="pval">&ndash;</b></div>
-      <div class="pbar"><div id="pfill"></div></div>
+    <div class="blk">
+      <span class="mono">Recording label</span>
+      <div class="lab"><span class="big" id="truth">&ndash;</span><span class="note" id="truthName">cardiologist annotation</span></div>
+      <div class="agree" id="agree"></div>
     </div>
-    <div class="history">
-      <div class="label">Decisions, last 80 s</div>
-      <div class="wins" id="wins"></div>
-      <div class="legend">
-        <span style="--c: var(--red)">shockable</span>
-        <span style="--c: #1f4d36">not shockable</span>
-      </div>
+    <div class="blk sync">
+      <span class="mono">Shock timing</span>
+      <span class="big" id="sync">No shock yet</span>
+      <span class="note" id="syncNote">Synchronised to the R wave when the rhythm is organised</span>
     </div>
   </aside>
 </main>
 
-<footer>
-  <div class="stat"><div class="label">Deadline per sample</div><div class="v" id="dl">4.000<small>ms</small></div></div>
-  <div class="stat ok" id="worstbox"><div class="label">Worst lateness</div><div class="v" id="worst">&ndash;</div></div>
-  <div class="stat"><div class="label">Mean lateness</div><div class="v" id="mean">&ndash;</div></div>
-  <div class="stat ok" id="missbox"><div class="label">Deadlines missed</div><div class="v" id="missed">&ndash;</div></div>
-  <div class="platform" id="platform">&ndash;</div>
-</footer>
+<section class="proof">
+  <div class="title"><span class="mono">Real-time proof</span><p>Every sample analysed before the next one arrives.</p></div>
+  <div class="chart">
+    <span class="mono">Worst processing time per second · last 60 s</span>
+    <div class="plot" id="plot"><div class="dl"><span>4 ms deadline</span></div></div>
+  </div>
+  <div>
+    <div class="counters">
+      <div><span class="mono">Missed</span><div class="v"><span class="big" id="missed">&ndash;</span><span class="unit" id="ofN"></span></div></div>
+      <div><span class="mono">Worst</span><div class="v"><span class="big" id="worst">&ndash;</span><span class="unit">ms</span></div></div>
+      <div><span class="mono">Mean</span><div class="v"><span class="big" id="mean">&ndash;</span><span class="unit">ms</span></div></div>
+    </div>
+    <div class="vm" id="vm"></div>
+  </div>
+  <div class="ladder" id="ladder"><span class="mono">QNX priorities</span></div>
+</section>
 
-<div class="flash" id="flash"><div>SHOCK DELIVERED<small id="flashsub"></small></div></div>
+<div class="flash" id="flash"></div>
 
 <script>
 (() => {
-  const FS = 250, SWEEP = 8 * FS;                 // 8-second sweep
-  const cv = document.getElementById('ecg');
-  const ctx = cv.getContext('2d');
-  let W = 0, H = 0, dpr = 1;
-  const buf = new Float32Array(SWEEP).fill(NaN);
-  let lastN = -1;
-
-  function resize() {
-    dpr = window.devicePixelRatio || 1;
-    const r = cv.getBoundingClientRect();
-    W = r.width; H = r.height;
-    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    redraw();
-  }
+  const FS = 250, SWEEP = 16 * FS;                 // 16-second sweep, like a monitor
+  const CHARGE_S = 5, READY_S = 1, CPR_S = 10;     // advisor.c defaults
+  const SHOCKABLE = new Set(['VF', 'VFIB', 'VFL', 'VT']);
+  const NAMES = {
+    N: 'Normal rhythm', NSR: 'Normal sinus rhythm', VF: 'Ventricular fibrillation', VFIB: 'Ventricular fibrillation',
+    VFL: 'Ventricular flutter', VT: 'Ventricular tachycardia', AFIB: 'Atrial fibrillation', AF: 'Atrial fibrillation',
+    BI: 'First-degree heart block', NOD: 'Nodal rhythm', SVTA: 'Supraventricular tachyarrhythmia', PM: 'Paced rhythm',
+    HGEA: 'High-grade ventricular ectopy', ASYS: 'Asystole', B: 'Ventricular bigeminy', VER: 'Ventricular escape rhythm',
+    SBR: 'Sinus bradycardia', NOISE: 'Noise'
+  };
+  const $ = id => document.getElementById(id);
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+  // ---------------------------------------------------------------- ECG sweep
+  const cv = $('ecg'), ctx = cv.getContext('2d');
+  const rc = $('rhythm'), rctx = rc.getContext('2d');
+  let W = 0, H = 0, RW = 0, RH = 0;
+  const buf = new Float32Array(SWEEP).fill(NaN);
+  let lastN = -1, firstN = -1;
+  const GAP = Math.round(0.3 * FS);                // erased band ahead of the pen
+
+  function size(c, g) {
+    const dpr = window.devicePixelRatio || 1, r = c.getBoundingClientRect();
+    c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return [r.width, r.height];
+  }
+  function resize() { [W, H] = size(cv, ctx); [RW, RH] = size(rc, rctx); buildPaper(); redraw(); drawRhythm(); }
   const x = i => (i / SWEEP) * W;
-  const mvPx = () => H / 5;                       // 1 mV = one fifth of the height
+  const sq = () => W / SWEEP * FS * 0.04;          // one small square = 40 ms
+  const mvPx = () => H / 4.2;                      // display gain: 1 mV
   const y = uv => H * 0.55 - (uv / 1000) * mvPx();
 
-  function grid(x0, x1) {
-    ctx.fillStyle = css('--bg');
-    ctx.fillRect(x0, 0, x1 - x0, H);
-    const small = (W / 8) / 5;                    // 0.2 s squares
-    ctx.lineWidth = 1;
-    for (let gx = Math.floor(x0 / small) * small; gx <= x1; gx += small) {
-      const major = Math.round(gx / small) % 5 === 0;
-      ctx.strokeStyle = major ? css('--grid-major') : css('--grid');
-      ctx.beginPath(); ctx.moveTo(Math.round(gx) + .5, 0); ctx.lineTo(Math.round(gx) + .5, H); ctx.stroke();
+  // The paper grid is drawn once per resize into an offscreen canvas; every
+  // animation frame then copies it and strokes the whole trace in one path,
+  // so the line has the same weight everywhere.
+  let paper = null, dirty = true;
+  function buildPaper() {
+    const dpr = window.devicePixelRatio || 1;
+    paper = document.createElement('canvas');
+    paper.width = cv.width; paper.height = cv.height;
+    const g = paper.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.fillStyle = css('--paper'); g.fillRect(0, 0, W, H);
+    const s = sq(), yc = H * 0.55;
+    g.lineWidth = 1;
+    for (let k = 0; k * s <= W; k++) {
+      g.strokeStyle = k % 5 === 0 ? css('--grid-major') : css('--grid');
+      const gx = Math.round(k * s) + .5;
+      g.beginPath(); g.moveTo(gx, 0); g.lineTo(gx, H); g.stroke();
     }
-    for (let gy = 0, k = 0; gy <= H; gy += small, k++) {
-      ctx.strokeStyle = k % 5 === 0 ? css('--grid-major') : css('--grid');
-      ctx.beginPath(); ctx.moveTo(x0, Math.round(gy) + .5); ctx.lineTo(x1, Math.round(gy) + .5); ctx.stroke();
+    for (let k = -Math.ceil(yc / s); k * s + yc <= H; k++) {
+      g.strokeStyle = k % 5 === 0 ? css('--grid-major') : css('--grid');
+      const gy = Math.round(yc + k * s) + .5;
+      g.beginPath(); g.moveTo(0, gy); g.lineTo(W, gy); g.stroke();
     }
+    const b = yc, t = b - mvPx(), l = 10;          // 1 mV calibration pulse, as on a monitor
+    g.strokeStyle = css('--faint'); g.lineWidth = 1.4;
+    g.beginPath(); g.moveTo(l, b); g.lineTo(l + 4, b); g.lineTo(l + 4, t); g.lineTo(l + 14, t); g.lineTo(l + 14, b); g.lineTo(l + 18, b); g.stroke();
+    g.fillStyle = css('--faint'); g.font = '10px "IBM Plex Mono", monospace';
+    g.fillText('1 mV', l + 20, t + 9);
   }
-  function trace(i0, i1) {                        // draw samples i0..i1 (ring indices)
-    ctx.strokeStyle = css('--ecg'); ctx.lineWidth = 1.6; ctx.lineJoin = 'round';
-    ctx.beginPath();
-    let pen = false;
-    for (let i = i0; i <= i1; i++) {
-      const v = buf[i];
-      if (Number.isNaN(v)) { pen = false; continue; }
-      if (!pen) { ctx.moveTo(x(i), y(v)); pen = true; } else ctx.lineTo(x(i), y(v));
+  function redraw() { dirty = true; }
+  function frame() {
+    if (dirty && W > 0) {
+      dirty = false;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(paper, 0, 0);
+      const dpr = window.devicePixelRatio || 1;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.strokeStyle = css('--trace'); ctx.lineWidth = 1.6; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      ctx.beginPath();
+      let pen = false;
+      for (let i = 0; i < SWEEP; i++) {
+        const v = buf[i];
+        if (Number.isNaN(v)) { pen = false; continue; }
+        const px = x(i), py = Math.max(2, Math.min(H - 2, y(v)));
+        if (!pen) { ctx.moveTo(px, py); pen = true; } else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
     }
-    ctx.stroke();
+    requestAnimationFrame(frame);
   }
-  function redraw() { grid(0, W); trace(0, SWEEP - 1); }
+  requestAnimationFrame(frame);
 
   function addSamples(n0, s) {
     for (let k = 0; k < s.length; k++) {
-      const n = n0 + k, i = n % SWEEP;
+      const i = (n0 + k) % SWEEP;
       buf[i] = s[k];
-      // erase ahead of the pen
-      const gap = Math.round(0.25 * FS);
-      for (let g = 1; g <= gap; g++) buf[(i + g) % SWEEP] = NaN;
+      for (let g = 1; g <= GAP; g++) buf[(i + g) % SWEEP] = NaN;     // erase ahead of the pen
     }
-    const a = n0 % SWEEP, b = (n0 + s.length - 1) % SWEEP;
-    const gapPx = x(Math.round(0.25 * FS));
-    if (b >= a) {
-      grid(x(Math.max(a - 1, 0)), Math.min(W, x(b) + gapPx + 2));
-      if (x(b) + gapPx > W) grid(0, x(b) + gapPx - W + 2);
-      trace(Math.max(a - 1, 0), b);
-    } else {                                     // wrapped around
-      grid(x(a - 1), W); grid(0, x(b) + gapPx + 2);
-      trace(a - 1, SWEEP - 1); trace(0, b);
-    }
+    if (firstN < 0) firstN = n0;
     lastN = n0 + s.length - 1;
-  }
-  const beatTimes = [];
-  function markBeat(n) {
-    beatTimes.push(n);
-    while (beatTimes.length > 6) beatTimes.shift();
-    if (beatTimes.length >= 3) {
-      const rr = (beatTimes[beatTimes.length - 1] - beatTimes[0]) / (beatTimes.length - 1);
-      document.getElementById('bpm').textContent = Math.round(60 * FS / rr);
-    }
-    if (lastN - n > SWEEP) return;
-    const i = n % SWEEP;
-    ctx.fillStyle = css('--cyan');
-    const px = x(i);
-    ctx.beginPath(); ctx.moveTo(px - 4, 14); ctx.lineTo(px + 4, 14); ctx.lineTo(px, 21); ctx.fill();
-    const h = document.getElementById('heart');
-    h.classList.add('on'); setTimeout(() => h.classList.remove('on'), 120);
+    dirty = true;
   }
 
-  // ---- AED state panel ----
-  const SUB = {
-    ANALYZING: 'Analysing heart rhythm. Do not touch the patient.',
-    CHARGING: 'Shock advised. Charging.',
-    READY: 'Stand clear.',
-    SHOCK: 'Shock delivered.',
-    NO_SHOCK: 'No shock advised.',
-    ABORT: 'Rhythm changed. Shock cancelled.',
-    CPR: 'Start CPR.'
+  // ------------------------------------------------- rhythm bar under the trace
+  const wins = [];                                 // {start, truth, shock, pd}
+  function drawRhythm() {
+    rctx.clearRect(0, 0, RW, RH);
+    if (lastN < 0) return;
+    const lo = lastN - SWEEP + GAP;                // the part still visible on the sweep
+    const runs = [];
+    for (const w of wins) {
+      const a = Math.max(w.start, lo), b = Math.min(w.start + 1000, lastN + 1);
+      if (b <= a || !w.truth) continue;                 // unlabelled stretch: leave blank
+      const key = w.truth || '?', prev = runs[runs.length - 1];
+      if (prev && prev.key === key && prev.b >= a) prev.b = b; else runs.push({ key, a, b });
+    }
+    rctx.font = '500 11px "IBM Plex Mono", monospace';
+    for (const r of runs) {
+      const col = SHOCKABLE.has(r.key) ? css('--alert') : css('--ink');
+      const pieces = [];                            // split where the sweep wraps
+      for (let a = r.a; a < r.b;) { const e = Math.min(r.b, (Math.floor(a / SWEEP) + 1) * SWEEP); pieces.push([a, e]); a = e; }
+      pieces.forEach(([pa, pb]) => {
+        const x0 = x(pa % SWEEP) + 1, x1 = x(((pb - 1) % SWEEP) + 1) - 1;
+        rctx.fillStyle = col; rctx.fillRect(x0, 2, Math.max(0, x1 - x0), 3);
+        if (x1 - x0 > 70) {
+          const name = (NAMES[r.key] || r.key).toUpperCase();
+          rctx.save(); rctx.beginPath(); rctx.rect(x0, 0, x1 - x0, RH); rctx.clip();
+          rctx.fillText(name, x0, 22); rctx.restore();
+        }
+      });
+    }
+  }
+
+  // ---------------------------------------------------------------- heart rate
+  const beats = [];
+  function beat(n) {
+    beats.push(n);
+    while (beats.length > 6) beats.shift();
+    if (beats.length >= 3) {
+      const rr = (beats[beats.length - 1] - beats[0]) / (beats.length - 1);
+      $('bpm').textContent = Math.round(60 * FS / rr);
+    }
+  }
+  setInterval(() => {                              // no beat for 4 s: no rate to show
+    if (lastN >= 0 && (!beats.length || lastN - beats[beats.length - 1] > 4 * FS)) $('bpm').textContent = '---';
+  }, 1000);
+
+  // ------------------------------------------------------------ message bar
+  let state = null, stateN = 0, lastWasShock = false;
+  const MSG = {
+    ANALYZING: { cls: '',      t: 'ANALYSING RHYTHM', s: 'Do not touch the patient.', k: 'Collecting ECG', d: 0 },
+    CHARGING:  { cls: 'alert', t: 'SHOCK ADVISED',    s: 'Charging. Do not touch the patient.', k: 'Charging', d: CHARGE_S },
+    READY:     { cls: 'alert', t: 'STAND CLEAR',      s: 'Shock in 1 second.', k: 'Shock in', d: READY_S },
+    SHOCK:     { cls: 'dark',  t: 'SHOCK DELIVERED',  s: 'Start CPR.', k: '', d: 0 },
+    NO_SHOCK:  { cls: 'ok',    t: 'NO SHOCK ADVISED', s: 'Start CPR. Push hard and fast.', k: '', d: 0 },
+    ABORT:     { cls: '',      t: 'RHYTHM CHANGED',   s: 'Shock cancelled. Analysing again.', k: '', d: 0 },
   };
-  const DUR = { CHARGING: 5, READY: 1, CPR: 10 };
-  let progTimer = null;
-  function setState(s) {
-    const el = document.getElementById('state');
-    el.textContent = s === 'NO_SHOCK' ? 'NO SHOCK ADVISED' : s === 'READY' ? 'STAND CLEAR' : s;
-    el.className = 'state s-' + s;
-    document.getElementById('statesub').textContent = SUB[s] || '';
-    const p = document.getElementById('progress');
-    clearInterval(progTimer);
-    p.style.transition = 'none'; p.style.width = '0';
-    if (DUR[s]) {
-      const t0 = performance.now(), d = DUR[s] * 1000;
-      p.style.background = s === 'CPR' ? css('--text') : css('--amber');
-      progTimer = setInterval(() => {
-        const f = Math.min(1, (performance.now() - t0) / d);
-        p.style.transition = 'width .2s linear'; p.style.width = (f * 100) + '%';
-        if (f >= 1) clearInterval(progTimer);
-      }, 100);
+  const CPR_AFTER_SHOCK = { cls: 'dark', t: 'SHOCK DELIVERED', s: 'Start CPR. Analysing again after CPR.', k: 'CPR', d: CPR_S };
+  const CPR_NO_SHOCK = { cls: 'ok', t: 'NO SHOCK ADVISED', s: 'Start CPR. Push hard and fast.', k: 'CPR', d: CPR_S };
+  const cur = () => state === 'CPR' ? (lastWasShock ? CPR_AFTER_SHOCK : CPR_NO_SHOCK) : MSG[state];
+  function showState() {
+    const m = cur();
+    if (!m) return;
+    $('msg').className = 'msg ' + m.cls;
+    $('msgTitle').textContent = m.t;
+    $('msgSub').textContent = m.s;
+    $('msgSide').hidden = !m.k;
+    $('sideK').textContent = m.k.toUpperCase();
+    tick();
+  }
+  function tick() {
+    const m = cur();
+    if (!m || lastN < 0) return;
+    const t = Math.max(0, (lastN - stateN) / FS);
+    if (m.d) {
+      $('sideV').textContent = Math.min(t, m.d).toFixed(1) + ' / ' + m.d.toFixed(1) + ' s';
+      $('sideFill').style.width = Math.min(100, t / m.d * 100) + '%';
+    } else if (state === 'ANALYZING') {             // a decision needs two 4 s windows
+      $('sideV').textContent = t.toFixed(1) + ' s';
+      $('sideFill').style.width = Math.min(100, t / 8 * 100) + '%';
     }
   }
-  function flash(synced) {
-    const f = document.getElementById('flash');
-    document.getElementById('flashsub').textContent = synced ? 'Synchronised to the R wave' : 'Unsynchronised (fibrillation)';
-    f.classList.add('on');
-    setTimeout(() => f.classList.remove('on'), 700);
+  setInterval(tick, 100);
+  function setState(m) {
+    if (m.state === 'SHOCK') lastWasShock = true;
+    if (m.state === 'NO_SHOCK') lastWasShock = false;
+    state = m.state; stateN = m.n;
+    $('shocks').textContent = m.shocks;
+    if (m.shocked) {
+      $('sync').textContent = m.synced ? 'Synchronised' : 'Unsynchronised';
+      $('syncNote').textContent = m.synced ? 'Fired on a QRS onset, away from the T wave' : 'No regular QRS to sync to';
+      $('flash').classList.add('on'); setTimeout(() => $('flash').classList.remove('on'), 120);
+    }
+    showState();
   }
 
-  // ---- decision history ----
-  const wins = document.getElementById('wins');
-  function addWin(w) {
-    const d = document.createElement('div');
-    d.className = 'win ' + (w.shock ? 's' : 'n');
-    d.title = `p=${w.p} (8 s ${w.pd}) annotation ${w.truth || 'n/a'}`;
-    const t = document.createElement('div'); t.className = 't'; t.textContent = w.truth || '';
-    d.appendChild(t);
-    wins.appendChild(d);
-    while (wins.children.length > 20) wins.removeChild(wins.firstChild);
-    document.getElementById('pval').textContent = w.pd.toFixed(2);
-    const pf = document.getElementById('pfill');
-    pf.style.width = (w.pd * 100) + '%';
-    pf.style.background = w.pd >= 0.5 ? css('--red') : css('--ecg');
-    document.getElementById('truth').innerHTML = 'Recording annotation: <b>' + (w.truth || '&ndash;') + '</b>';
+  // ---------------------------------------------------------- decision panel
+  function win(w) {
+    wins.push(w);
+    while (wins.length > 12) wins.shift();
+    const s = !!w.shock;
+    $('dec').textContent = s ? 'Shockable' : 'Not shockable';
+    $('dec').style.color = s ? css('--alert') : css('--ink');
+    $('pv').textContent = 'p = ' + w.pd.toFixed(2);
+    $('pfill').style.width = (w.pd * 100) + '%';
+    $('pfill').style.background = s ? css('--alert') : css('--faint');
+    $('decNote').textContent = 'Last 8 s · threshold 0.50';
+    const t = w.truth || '';
+    $('truth').textContent = t || '–';
+    $('truthName').textContent = t ? (NAMES[t] || t) : 'no annotation';
+    const ag = $('agree');
+    if (t) {
+      const yes = SHOCKABLE.has(t) === s;
+      ag.className = 'agree ' + (yes ? 'yes' : 'no');
+      ag.textContent = yes ? '✓ Device agrees' : '✕ Device disagrees';
+    } else { ag.className = 'agree'; ag.textContent = ''; }
+    drawRhythm();
   }
 
-  // ---- timing stats ----
-  function stats(s) {
-    document.getElementById('dl').innerHTML = (s.deadline_us / 1000).toFixed(3) + '<small>ms</small>';
-    document.getElementById('worst').innerHTML = (s.max_late_us / 1000).toFixed(3) + '<small>ms</small>';
-    document.getElementById('mean').innerHTML = (s.mean_late_us / 1000).toFixed(3) + '<small>ms</small>';
-    document.getElementById('missed').innerHTML = s.missed + '<small>of ' + s.processed.toLocaleString() + '</small>';
-    document.getElementById('missbox').className = 'stat ' + (s.missed ? 'bad' : 'ok');
-    document.getElementById('worstbox').className = 'stat ' + (s.max_late_us > s.deadline_us ? 'bad' : 'ok');
-    let plat = s.platform === 'qnx' ? 'QNX 8.0 · ' + (s.load || 'no load') : 'Linux replay (development)';
-    if (s.tick_late_us != null) plat += ' · ADC timer up to ' + (s.tick_late_us / 1000).toFixed(1) + ' ms late (VM)';
-    document.getElementById('platform').textContent = plat;
+  // ------------------------------------------------------- real-time proof
+  const secs = [];
+  const plot = $('plot');
+  const bars = [];
+  for (let k = 0; k < 60; k++) { const i = document.createElement('i'); i.style.visibility = 'hidden'; plot.appendChild(i); bars.push(i); }
+  const fmtMs = us => { const ms = us / 1000; return ms >= 100 ? ms.toFixed(0) : ms >= 1 ? ms.toFixed(2) : ms.toFixed(3); };
+  function proof(s) {
+    secs.push(s.sec_max_us != null ? s.sec_max_us : s.max_late_us);
+    while (secs.length > 60) secs.shift();
+    const pad = 60 - secs.length;
+    bars.forEach((i, k) => {
+      const v = k < pad ? null : secs[k - pad];
+      i.style.visibility = v == null ? 'hidden' : 'visible';
+      if (v == null) return;
+      const ph = plot.clientHeight || 84;
+      i.style.height = Math.min(ph, Math.max(2, v / 5000 * ph)) + 'px';   // 0..5 ms scale
+      i.className = v > s.deadline_us ? 'bad' : '';
+      i.title = fmtMs(v) + ' ms';
+    });
+    $('missed').textContent = s.missed.toLocaleString();
+    $('missed').style.color = s.missed ? css('--alert') : css('--ok');
+    $('ofN').textContent = 'of ' + s.processed.toLocaleString();
+    $('worst').textContent = fmtMs(s.max_late_us);
+    $('mean').textContent = fmtMs(s.mean_late_us);
+    $('vm').textContent = s.tick_late_us != null
+      ? 'ADC timer fired up to ' + (s.tick_late_us / 1000).toFixed(1) + ' ms late (QNX in a VM)' : '';
+    if (s.rec) $('source').textContent = 'PhysioNet ' + s.rec.replace('_', ' ');
+    ladder(s);
+    if (firstN >= 0) {
+      const t = Math.floor((lastN - firstN) / FS);
+      $('elapsed').textContent = String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
+    }
+  }
+  let ladderKey = '';
+  function ladder(s) {
+    const key = [s.platform, s.prio, s.fifo, s.load].join('|');
+    if (key === ladderKey) return;
+    ladderKey = key;
+    const el = $('ladder');
+    if (s.platform !== 'qnx') {
+      el.innerHTML = '<span class="mono">Platform</span><p>Linux replay, for development only. No real-time guarantees: run it on QNX for the real figures.</p>';
+      return;
+    }
+    const rows = [
+      [50, 'ecg-adc', 'driver · /dev/ecg0', ''],
+      [s.prio, 'shockable', 'analyser · ' + (s.fifo ? 'FIFO' : 'normal'), s.fifo ? 'hl' : 'hl bad'],
+      [12, 'telemetry', 'this screen', ''],
+    ];
+    if (/busy/.test(s.load || '')) rows.push([10, 'hog × 4', 'background load', '']);
+    rows.sort((a, b) => b[0] - a[0]);
+    el.innerHTML = '<span class="mono">QNX priorities</span>' + rows.map(r =>
+      `<div class="r ${r[3]}"><b>${r[0]}</b><code>${r[1]}</code><span>${r[2]}</span></div>`).join('');
   }
 
-  // ---- connection ----
+  // ------------------------------------------------------------ connection
   const src = new URLSearchParams(location.search).get('src') || '';
   function connect() {
     const es = new EventSource(src + '/events');
-    const conn = document.getElementById('conn');
-    es.onopen = () => { conn.className = 'tag live'; conn.innerHTML = '<span class="dot"></span>LIVE'; };
-    es.onerror = () => { conn.className = 'tag'; conn.innerHTML = '<span class="dot"></span>RECONNECTING'; };
     es.addEventListener('ecg', e => {
       const m = JSON.parse(e.data);
-      if (lastN >= 0 && m.n < lastN - 10) { buf.fill(NaN); redraw(); }   // stream restarted
+      if (lastN >= 0 && m.n < lastN - 10) {          // stream restarted
+        buf.fill(NaN); wins.length = 0; firstN = -1; redraw();
+      }
       addSamples(m.n, m.s);
-      m.b.forEach(markBeat);
+      m.b.forEach(beat);
+      if (!state) { state = 'ANALYZING'; stateN = m.n; showState(); }
     });
-    es.addEventListener('win', e => addWin(JSON.parse(e.data)));
-    es.addEventListener('state', e => {
-      const m = JSON.parse(e.data);
-      setState(m.state);
-      if (m.shocked) flash(m.synced);
-    });
-    es.addEventListener('stats', e => stats(JSON.parse(e.data)));
+    es.addEventListener('win', e => win(JSON.parse(e.data)));
+    es.addEventListener('state', e => setState(JSON.parse(e.data)));
+    es.addEventListener('stats', e => proof(JSON.parse(e.data)));
   }
-
+  setInterval(drawRhythm, 500);
   window.addEventListener('resize', resize);
+  if (document.fonts) document.fonts.ready.then(resize);
   resize();
   connect();
 })();
