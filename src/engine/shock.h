@@ -61,6 +61,7 @@ typedef struct {
     float    spk, npk;              /* signal / noise peak levels           */
     float    m1, m2;                /* previous integrator outputs          */
     int      pend;                  /* a QRS peak is waiting to be confirmed */
+    int      above;                 /* integrator above threshold (onset armed) */
     float    pend_val;              /* its integrator height                */
     uint32_t pend_idx;              /* its sample index                     */
     uint32_t last_beat;
@@ -74,6 +75,8 @@ typedef struct {
 /* Event flags returned by shock_push. */
 #define SHOCK_EV_BEAT    0x1        /* a beat was detected; see *beat_sample */
 #define SHOCK_EV_WINDOW  0x2        /* a window finished; see *win           */
+#define SHOCK_EV_ONSET   0x4        /* a QRS is starting now (fast trigger for
+                                       synchronised shocks; no 200 ms wait)   */
 
 void shock_init(shock_engine_t *e);
 

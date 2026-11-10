@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shockable Monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #07090b;
+    --panel: #0d1114;
+    --line: #1b2228;
+    --grid: #10181c;
+    --grid-major: #16232a;
+    --text: #d7e0e5;
+    --dim: #7b8a94;
+    --ecg: #3dff9a;
+    --amber: #ffb84d;
+    --red: #ff4d5e;
+    --cyan: #5ccfff;
+    --mono: "IBM Plex Mono", ui-monospace, monospace;
+    --sans: "IBM Plex Sans", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); }
+  body { display: grid; grid-template-rows: auto 1fr auto; min-height: 100vh; }
+
+  header { display: flex; align-items: center; gap: 16px; padding: 14px 22px; border-bottom: 1px solid var(--line); }
+  .mark { font-weight: 700; letter-spacing: .18em; font-size: 15px; }
+  .mark i { color: var(--ecg); font-style: normal; }
+  .sub { color: var(--dim); font-size: 13px; }
+  .spacer { flex: 1; }
+  .tag { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; padding: 4px 8px; border: 1px solid var(--line); border-radius: 4px; color: var(--dim); }
+  .tag.warn { color: var(--amber); border-color: #4a3818; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); display: inline-block; margin-right: 6px; vertical-align: 1px; }
+  .live .dot { background: var(--ecg); box-shadow: 0 0 8px var(--ecg); }
+
+  main { display: grid; grid-template-columns: 1fr 340px; gap: 0; min-height: 0; }
+  .scope { position: relative; border-right: 1px solid var(--line); min-height: 320px; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .scope { display: grid; grid-template-rows: 36px 1fr; }
+  .scope .bar-top { display: flex; justify-content: space-between; align-items: center; padding: 0 16px; border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 12px; color: var(--dim); }
+  .scope .wrap { position: relative; }
+  .scope .truth b { color: var(--text); font-weight: 500; }
+
+  aside { display: grid; grid-template-rows: auto auto 1fr; background: var(--panel); }
+  .block { padding: 18px 22px; border-bottom: 1px solid var(--line); }
+  .label { font-size: 11px; letter-spacing: .14em; color: var(--dim); text-transform: uppercase; }
+  .hr { display: flex; align-items: baseline; gap: 10px; margin-top: 6px; }
+  .hr .num { font-family: var(--mono); font-size: 64px; font-weight: 500; color: var(--ecg); line-height: 1; }
+  .hr .unit { color: var(--dim); font-size: 14px; }
+  .heart { width: 14px; height: 14px; border-radius: 50%; background: var(--ecg); opacity: .15; transition: opacity .08s; margin-left: auto; align-self: center; }
+  .heart.on { opacity: 1; box-shadow: 0 0 12px var(--ecg); }
+
+  .state { margin-top: 10px; font-size: 26px; font-weight: 700; letter-spacing: .04em; }
+  .state-sub { margin-top: 6px; color: var(--dim); font-size: 14px; min-height: 20px; }
+  .bar { height: 6px; background: var(--line); border-radius: 3px; margin-top: 14px; overflow: hidden; }
+  .bar > div { height: 100%; width: 0; background: var(--cyan); transition: width .2s linear; }
+  .prob { display: flex; justify-content: space-between; margin-top: 16px; font-family: var(--mono); font-size: 12px; color: var(--dim); }
+  .prob b { color: var(--text); font-weight: 500; }
+  .pbar { height: 6px; background: var(--line); border-radius: 3px; margin-top: 6px; position: relative; }
+  .pbar > div { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ecg); border-radius: 3px; width: 0; transition: width .3s, background .3s; }
+  .pbar::after { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--dim); }
+
+  .history { padding: 18px 22px; min-height: 0; }
+  .wins { display: grid; grid-template-columns: repeat(20, 1fr); gap: 3px; margin-top: 12px; }
+  .win { height: 26px; border-radius: 2px; background: var(--line); position: relative; }
+  .win.s { background: var(--red); }
+  .win.n { background: #1f4d36; }
+  .win .t { position: absolute; bottom: -15px; left: 0; right: 0; text-align: center; font-family: var(--mono); font-size: 8px; color: var(--dim); }
+  .legend { display: flex; gap: 14px; margin-top: 26px; font-size: 12px; color: var(--dim); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; background: var(--c); }
+
+  footer { display: grid; grid-template-columns: repeat(4, 1fr) auto; border-top: 1px solid var(--line); }
+  .stat { padding: 14px 22px; border-right: 1px solid var(--line); }
+  .stat .v { font-family: var(--mono); font-size: 22px; margin-top: 4px; }
+  .stat .v small { font-size: 12px; color: var(--dim); margin-left: 4px; }
+  .stat.ok .v { color: var(--ecg); }
+  .stat.bad .v { color: var(--red); }
+  .platform { padding: 14px 22px; align-self: center; font-family: var(--mono); font-size: 12px; color: var(--dim); }
+
+  .flash { position: fixed; inset: 0; background: var(--red); opacity: 0; pointer-events: none; transition: opacity .5s; display: grid; place-items: center; }
+  .flash.on { opacity: .9; transition: none; }
+  .flash div { font-size: 54px; font-weight: 700; letter-spacing: .08em; color: #fff; text-align: center; }
+  .flash small { display: block; font-size: 18px; font-weight: 500; letter-spacing: .02em; margin-top: 10px; }
+
+  .s-ANALYZING { color: var(--cyan); }
+  .s-CHARGING, .s-READY { color: var(--amber); }
+  .s-SHOCK, .s-ABORT { color: var(--red); }
+  .s-NO_SHOCK, .s-CPR { color: var(--text); }
+
+  @media (max-width: 860px) {
+    main { grid-template-columns: 1fr; }
+    .scope { min-height: 260px; border-right: 0; border-bottom: 1px solid var(--line); }
+    footer { grid-template-columns: 1fr 1fr; }
+    .platform { grid-column: 1 / -1; }
+    header { flex-wrap: wrap; padding: 12px 16px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="mark">SHOCK<i>ABLE</i></div>
+  <div class="sub">AED rhythm analysis &middot; real-time on QNX</div>
+  <div class="spacer"></div>
+  <div class="tag" id="conn"><span class="dot"></span>CONNECTING</div>
+  <div class="tag warn">NOT A MEDICAL DEVICE</div>
+</header>
+
+<main>
+  <section class="scope">
+    <div class="bar-top">
+      <span>ECG &middot; 250 Hz &middot; 25 mm/s</span>
+      <span class="truth" id="truth">Recording annotation: <b>&ndash;</b></span>
+    </div>
+    <div class="wrap"><canvas id="ecg"></canvas></div>
+  </section>
+  <aside>
+    <div class="block">
+      <div class="label">Heart rate</div>
+      <div class="hr"><span class="num" id="bpm">--</span><span class="unit">bpm</span><span class="heart" id="heart"></span></div>
+    </div>
+    <div class="block">
+      <div class="label">AED</div>
+      <div class="state s-ANALYZING" id="state">ANALYZING</div>
+      <div class="state-sub" id="statesub">Do not touch the patient</div>
+      <div class="bar"><div id="progress"></div></div>
+      <div class="prob"><span>Shock probability (8 s)</span><b id="pval">&ndash;</b></div>
+      <div class="pbar"><div id="pfill"></div></div>
+    </div>
+    <div class="history">
+      <div class="label">Decisions, last 80 s</div>
+      <div class="wins" id="wins"></div>
+      <div class="legend">
+        <span style="--c: var(--red)">shockable</span>
+        <span style="--c: #1f4d36">not shockable</span>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<footer>
+  <div class="stat"><div class="label">Deadline per sample</div><div class="v" id="dl">4.000<small>ms</small></div></div>
+  <div class="stat ok" id="worstbox"><div class="label">Worst lateness</div><div class="v" id="worst">&ndash;</div></div>
+  <div class="stat"><div class="label">Mean lateness</div><div class="v" id="mean">&ndash;</div></div>
+  <div class="stat ok" id="missbox"><div class="label">Deadlines missed</div><div class="v" id="missed">&ndash;</div></div>
+  <div class="platform" id="platform">&ndash;</div>
+</footer>
+
+<div class="flash" id="flash"><div>SHOCK DELIVERED<small id="flashsub"></small></div></div>
+
+<script>
+(() => {
+  const FS = 250, SWEEP = 8 * FS;                 // 8-second sweep
+  const cv = document.getElementById('ecg');
+  const ctx = cv.getContext('2d');
+  let W = 0, H = 0, dpr = 1;
+  const buf = new Float32Array(SWEEP).fill(NaN);
+  let lastN = -1;
+
+  function resize() {
+    dpr = window.devicePixelRatio || 1;
+    const r = cv.getBoundingClientRect();
+    W = r.width; H = r.height;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    redraw();
+  }
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const x = i => (i / SWEEP) * W;
+  const mvPx = () => H / 5;                       // 1 mV = one fifth of the height
+  const y = uv => H * 0.55 - (uv / 1000) * mvPx();
+
+  function grid(x0, x1) {
+    ctx.fillStyle = css('--bg');
+    ctx.fillRect(x0, 0, x1 - x0, H);
+    const small = (W / 8) / 5;                    // 0.2 s squares
+    ctx.lineWidth = 1;
+    for (let gx = Math.floor(x0 / small) * small; gx <= x1; gx += small) {
+      const major = Math.round(gx / small) % 5 === 0;
+      ctx.strokeStyle = major ? css('--grid-major') : css('--grid');
+      ctx.beginPath(); ctx.moveTo(Math.round(gx) + .5, 0); ctx.lineTo(Math.round(gx) + .5, H); ctx.stroke();
+    }
+    for (let gy = 0, k = 0; gy <= H; gy += small, k++) {
+      ctx.strokeStyle = k % 5 === 0 ? css('--grid-major') : css('--grid');
+      ctx.beginPath(); ctx.moveTo(x0, Math.round(gy) + .5); ctx.lineTo(x1, Math.round(gy) + .5); ctx.stroke();
+    }
+  }
+  function trace(i0, i1) {                        // draw samples i0..i1 (ring indices)
+    ctx.strokeStyle = css('--ecg'); ctx.lineWidth = 1.6; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    let pen = false;
+    for (let i = i0; i <= i1; i++) {
+      const v = buf[i];
+      if (Number.isNaN(v)) { pen = false; continue; }
+      if (!pen) { ctx.moveTo(x(i), y(v)); pen = true; } else ctx.lineTo(x(i), y(v));
+    }
+    ctx.stroke();
+  }
+  function redraw() { grid(0, W); trace(0, SWEEP - 1); }
+
+  function addSamples(n0, s) {
+    for (let k = 0; k < s.length; k++) {
+      const n = n0 + k, i = n % SWEEP;
+      buf[i] = s[k];
+      // erase ahead of the pen
+      const gap = Math.round(0.25 * FS);
+      for (let g = 1; g <= gap; g++) buf[(i + g) % SWEEP] = NaN;
+    }
+    const a = n0 % SWEEP, b = (n0 + s.length - 1) % SWEEP;
+    const gapPx = x(Math.round(0.25 * FS));
+    if (b >= a) {
+      grid(x(Math.max(a - 1, 0)), Math.min(W, x(b) + gapPx + 2));
+      if (x(b) + gapPx > W) grid(0, x(b) + gapPx - W + 2);
+      trace(Math.max(a - 1, 0), b);
+    } else {                                     // wrapped around
+      grid(x(a - 1), W); grid(0, x(b) + gapPx + 2);
+      trace(a - 1, SWEEP - 1); trace(0, b);
+    }
+    lastN = n0 + s.length - 1;
+  }
+  const beatTimes = [];
+  function markBeat(n) {
+    beatTimes.push(n);
+    while (beatTimes.length > 6) beatTimes.shift();
+    if (beatTimes.length >= 3) {
+      const rr = (beatTimes[beatTimes.length - 1] - beatTimes[0]) / (beatTimes.length - 1);
+      document.getElementById('bpm').textContent = Math.round(60 * FS / rr);
+    }
+    if (lastN - n > SWEEP) return;
+    const i = n % SWEEP;
+    ctx.fillStyle = css('--cyan');
+    const px = x(i);
+    ctx.beginPath(); ctx.moveTo(px - 4, 14); ctx.lineTo(px + 4, 14); ctx.lineTo(px, 21); ctx.fill();
+    const h = document.getElementById('heart');
+    h.classList.add('on'); setTimeout(() => h.classList.remove('on'), 120);
+  }
+
+  // ---- AED state panel ----
+  const SUB = {
+    ANALYZING: 'Analysing heart rhythm. Do not touch the patient.',
+    CHARGING: 'Shock advised. Charging.',
+    READY: 'Stand clear.',
+    SHOCK: 'Shock delivered.',
+    NO_SHOCK: 'No shock advised.',
+    ABORT: 'Rhythm changed. Shock cancelled.',
+    CPR: 'Start CPR.'
+  };
+  const DUR = { CHARGING: 5, READY: 1, CPR: 10 };
+  let progTimer = null;
+  function setState(s) {
+    const el = document.getElementById('state');
+    el.textContent = s === 'NO_SHOCK' ? 'NO SHOCK ADVISED' : s === 'READY' ? 'STAND CLEAR' : s;
+    el.className = 'state s-' + s;
+    document.getElementById('statesub').textContent = SUB[s] || '';
+    const p = document.getElementById('progress');
+    clearInterval(progTimer);
+    p.style.transition = 'none'; p.style.width = '0';
+    if (DUR[s]) {
+      const t0 = performance.now(), d = DUR[s] * 1000;
+      p.style.background = s === 'CPR' ? css('--text') : css('--amber');
+      progTimer = setInterval(() => {
+        const f = Math.min(1, (performance.now() - t0) / d);
+        p.style.transition = 'width .2s linear'; p.style.width = (f * 100) + '%';
+        if (f >= 1) clearInterval(progTimer);
+      }, 100);
+    }
+  }
+  function flash(synced) {
+    const f = document.getElementById('flash');
+    document.getElementById('flashsub').textContent = synced ? 'Synchronised to the R wave' : 'Unsynchronised (fibrillation)';
+    f.classList.add('on');
+    setTimeout(() => f.classList.remove('on'), 700);
+  }
+
+  // ---- decision history ----
+  const wins = document.getElementById('wins');
+  function addWin(w) {
+    const d = document.createElement('div');
+    d.className = 'win ' + (w.shock ? 's' : 'n');
+    d.title = `p=${w.p} (8 s ${w.pd}) annotation ${w.truth || 'n/a'}`;
+    const t = document.createElement('div'); t.className = 't'; t.textContent = w.truth || '';
+    d.appendChild(t);
+    wins.appendChild(d);
+    while (wins.children.length > 20) wins.removeChild(wins.firstChild);
+    document.getElementById('pval').textContent = w.pd.toFixed(2);
+    const pf = document.getElementById('pfill');
+    pf.style.width = (w.pd * 100) + '%';
+    pf.style.background = w.pd >= 0.5 ? css('--red') : css('--ecg');
+    document.getElementById('truth').innerHTML = 'Recording annotation: <b>' + (w.truth || '&ndash;') + '</b>';
+  }
+
+  // ---- timing stats ----
+  function stats(s) {
+    document.getElementById('dl').innerHTML = (s.deadline_us / 1000).toFixed(3) + '<small>ms</small>';
+    document.getElementById('worst').innerHTML = (s.max_late_us / 1000).toFixed(3) + '<small>ms</small>';
+    document.getElementById('mean').innerHTML = (s.mean_late_us / 1000).toFixed(3) + '<small>ms</small>';
+    document.getElementById('missed').innerHTML = s.missed + '<small>of ' + s.processed.toLocaleString() + '</small>';
+    document.getElementById('missbox').className = 'stat ' + (s.missed ? 'bad' : 'ok');
+    document.getElementById('worstbox').className = 'stat ' + (s.max_late_us > s.deadline_us ? 'bad' : 'ok');
+    document.getElementById('platform').textContent = s.platform === 'qnx' ? 'QNX 8.0 · ' + (s.load || 'no load') : 'Linux replay (development)';
+  }
+
+  // ---- connection ----
+  const src = new URLSearchParams(location.search).get('src') || '';
+  function connect() {
+    const es = new EventSource(src + '/events');
+    const conn = document.getElementById('conn');
+    es.onopen = () => { conn.className = 'tag live'; conn.innerHTML = '<span class="dot"></span>LIVE'; };
+    es.onerror = () => { conn.className = 'tag'; conn.innerHTML = '<span class="dot"></span>RECONNECTING'; };
+    es.addEventListener('ecg', e => {
+      const m = JSON.parse(e.data);
+      if (lastN >= 0 && m.n < lastN - 10) { buf.fill(NaN); redraw(); }   // stream restarted
+      addSamples(m.n, m.s);
+      m.b.forEach(markBeat);
+    });
+    es.addEventListener('win', e => addWin(JSON.parse(e.data)));
+    es.addEventListener('state', e => {
+      const m = JSON.parse(e.data);
+      setState(m.state);
+      if (m.shocked) flash(m.synced);
+    });
+    es.addEventListener('stats', e => stats(JSON.parse(e.data)));
+  }
+
+  window.addEventListener('resize', resize);
+  resize();
+  connect();
+})();
+</script>
+</body>
+</html>

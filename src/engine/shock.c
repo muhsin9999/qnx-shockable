@@ -114,6 +114,16 @@ static int qrs_step(shock_engine_t *e, float y, uint32_t idx, uint32_t *beat)
         }
     }
 
+    /* Fast onset trigger: the integrator rises through the threshold outside
+     * the refractory period. Used to synchronise a shock to the QRS. */
+    if (!e->above && m > thr) {
+        e->above = 1;
+        if (e->last_beat == 0 || idx - e->last_beat > REFRACTORY)
+            found |= 2;
+    } else if (e->above && m < 0.5f * thr) {
+        e->above = 0;
+    }
+
     /* Local maximum of the integrator at idx - 1? */
     if (e->m1 > e->m2 && e->m1 >= m) {
         float pk = e->m1;
@@ -328,7 +338,9 @@ int shock_push(shock_engine_t *e, int16_t uv, uint32_t *beat_sample,
     e->hist[idx % SHOCK_HIST] = y;
 
     uint32_t b;
-    if (qrs_step(e, y, idx, &b)) {
+    int q = qrs_step(e, y, idx, &b);
+    if (q & 2) ev |= SHOCK_EV_ONSET;
+    if (q & 1) {
         if (e->nbeats < SHOCK_MAX_BEATS) e->beats[e->nbeats++] = b;
         if (beat_sample) *beat_sample = b;
         ev |= SHOCK_EV_BEAT;
