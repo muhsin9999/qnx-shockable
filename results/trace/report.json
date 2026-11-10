@@ -1,0 +1,18 @@
+[
+  {
+    "trace": "rt-load.kev",
+    "analyser_wakeups": 243,
+    "wait_us_median": 2.5,
+    "wait_us_p99": 25.9,
+    "wait_us_max": 330.3,
+    "waits_over_4ms": 0
+  },
+  {
+    "trace": "naive-load.kev",
+    "analyser_wakeups": 130,
+    "wait_us_median": 7340.7,
+    "wait_us_p99": 14431.0,
+    "wait_us_max": 16001.1,
+    "waits_over_4ms": 130
+  }
+]
