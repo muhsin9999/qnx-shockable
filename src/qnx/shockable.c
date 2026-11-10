@@ -9,13 +9,14 @@
  * Display events go to the telemetry process through a shared-memory ring
  * that the analyser never waits on.
  *
- *   shockable [-p PRIO | -n] [-s START_SEC] [-t labels.csv -r db_record] [-L text]
+ *   shockable [-p PRIO | -n] [-s START_SEC] [-t labels.csv -r db_record] [-L text] [-T shm]
  *
  *   -p PRIO   run SCHED_FIFO at PRIO (default 40)
  *   -n        "naive": ordinary SCHED_OTHER priority 10, like a normal app
  *   -s SEC    same start offset given to ecg-adc (for global sample numbers)
  *   -t, -r    annotation file and record name, to show the true rhythm
  *   -L text   load description shown on the monitor
+ *   -T shm    telemetry ring name (default /shockable-tel); one per analyser
  *
  * NOT A MEDICAL DEVICE.
  */
@@ -63,9 +64,9 @@ static void publish(const char *event, const char *data)
     __atomic_store_n(&tel->head, n + 1, __ATOMIC_RELEASE);
 }
 
-static void open_telemetry(void)
+static void open_telemetry(const char *name)
 {
-    int fd = shm_open(TEL_SHM_NAME, O_RDWR | O_CREAT, 0644);
+    int fd = shm_open(name, O_RDWR | O_CREAT, 0644);
     if (fd == -1 || ftruncate(fd, sizeof(tel_ring_t)) == -1) { perror("shm_open"); return; }
     tel = mmap(NULL, sizeof(tel_ring_t), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     close(fd);
@@ -95,8 +96,8 @@ int main(int argc, char **argv)
 {
     int prio = 40, naive = 0, opt;
     double start_s = 0;
-    const char *labels = NULL, *rec = NULL, *load_txt = NULL;
-    while ((opt = getopt(argc, argv, "p:ns:t:r:L:")) != -1) {
+    const char *labels = NULL, *rec = NULL, *load_txt = NULL, *tel_name = TEL_SHM_NAME;
+    while ((opt = getopt(argc, argv, "p:ns:t:r:L:T:")) != -1) {
         switch (opt) {
         case 'p': prio = atoi(optarg); break;
         case 'n': naive = 1; break;
@@ -104,8 +105,9 @@ int main(int argc, char **argv)
         case 't': labels = optarg; break;
         case 'r': rec = optarg; break;
         case 'L': load_txt = optarg; break;
+        case 'T': tel_name = optarg; break;
         default:
-            fprintf(stderr, "usage: shockable [-p prio | -n] [-s sec] [-t labels.csv -r db_rec] [-L text]\n");
+            fprintf(stderr, "usage: shockable [-p prio | -n] [-s sec] [-t labels.csv -r db_rec] [-L text] [-T shm]\n");
             return 2;
         }
     }
@@ -120,7 +122,7 @@ int main(int argc, char **argv)
 
     signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);
-    open_telemetry();
+    open_telemetry(tel_name);
 
     int fd = open(ECG_DEVICE, O_RDONLY);
     if (fd == -1) { perror(ECG_DEVICE); return 1; }
@@ -141,6 +143,7 @@ int main(int argc, char **argv)
     int nchunk = 0, nb = 0;
     char beats[256] = "", msg[TEL_DATALEN];
     uint32_t base = 0;
+    long off = first;              /* engine sample 0 = this sample of the record */
     int have_base = 0;
 
     ecg_sample_t buf[64];
@@ -150,7 +153,7 @@ int main(int argc, char **argv)
         int n = (int)(got / (ssize_t)sizeof buf[0]);
         for (int j = 0; j < n; j++) {
             const ecg_sample_t *s = &buf[j];
-            if (!have_base) { base = s->index; have_base = 1; }
+            if (!have_base) { base = s->index; have_base = 1; off = first + (long)base; }
             uint32_t i = s->index - base;                /* engine sample index */
             if (s->flags & ECG_F_OVERRUN) overruns++;
             if (i >= SHOCK_FS && s->t_acq_ns > s->t_due_ns && s->t_acq_ns - s->t_due_ns > max_tick)
@@ -170,12 +173,12 @@ int main(int argc, char **argv)
             hist[bin > HBINS ? HBINS : bin]++;
             nproc++;
 
-            long g = (long)i + first;                    /* sample number in the record */
+            long g = (long)i + off;                      /* sample number in the record */
             float fv = eng.hist[i % SHOCK_HIST] * 1000.0f;
             chunk[nchunk++] = (int16_t)(fv > 32767 ? 32767 : fv < -32768 ? -32768 : fv);
             if ((ev & SHOCK_EV_BEAT) && nb < 20)
                 nb += snprintf(beats + strlen(beats), sizeof beats - strlen(beats),
-                               "%s%ld", nb ? "," : "", (long)beat + first) > 0;
+                               "%s%ld", nb ? "," : "", (long)beat + off) > 0;
             if (nchunk == 10) {
                 int k = snprintf(msg, sizeof msg, "{\"n\":%ld,\"s\":[", g - 9);
                 for (int c = 0; c < 10; c++)
@@ -187,10 +190,10 @@ int main(int argc, char **argv)
                 beats[0] = 0;
             }
             if (ev & SHOCK_EV_WINDOW) {
-                long gw = ((long)w.start_sample + first) / SHOCK_WIN;
+                long gw = ((long)w.start_sample + off + SHOCK_WIN / 2) / SHOCK_WIN;   /* label at the window's centre */
                 snprintf(msg, sizeof msg,
                          "{\"start\":%ld,\"p\":%.3f,\"pd\":%.3f,\"shock\":%d,\"bpm\":%.0f,\"truth\":\"%s\"}",
-                         (long)w.start_sample + first, w.p_window, w.p_decision, w.shockable,
+                         (long)w.start_sample + off, w.p_window, w.p_decision, w.shockable,
                          w.x[F_BPM], gw >= 0 && gw < MAX_WIN ? truth[gw] : "");
                 publish("win", msg);
             }

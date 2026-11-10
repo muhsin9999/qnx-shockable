@@ -6,7 +6,7 @@ HOST=${1:-qnxvm}
 cd "$(dirname "$0")/../.."
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
-cp build/qnx/{ecg-adc,shockable,telemetry,hog} tools/qnx/run.sh viewer/index.html "$STAGE"/
+cp build/qnx/{ecg-adc,shockable,telemetry,hog} tools/qnx/run.sh viewer/index.html viewer/experiment.html "$STAGE"/
 for rec in cudb_cu01 vfdb_420 vfdb_418; do
     cp "data/prepared/$rec.raw" "$STAGE"/
     db=${rec%%_*}; r=${rec#*_}

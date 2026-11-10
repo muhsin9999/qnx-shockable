@@ -30,6 +30,9 @@ static uint64_t head;                 /* sequence number of the next event */
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t  cv = PTHREAD_COND_INITIALIZER;
 static const char *page;
+static sse_api_fn api;
+
+void sse_set_api(sse_api_fn fn) { api = fn; }
 
 void sse_publish(const char *event, const char *data)
 {
@@ -54,9 +57,9 @@ static int write_all(int fd, const char *p, size_t n)
     return 0;
 }
 
-static void serve_page(int fd)
+static void serve_page(int fd, const char *path)
 {
-    FILE *f = fopen(page, "rb");
+    FILE *f = fopen(path, "rb");
     if (!f) {
         const char *nf = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
         write_all(fd, nf, strlen(nf));
@@ -104,6 +107,30 @@ static void serve_events(int fd)
     }
 }
 
+/* A page that sits next to the main page, e.g. "experiment.html". */
+static void serve_sibling(int fd, const char *name)
+{
+    char path[512];
+    const char *slash = strrchr(page, '/');
+    int dir = slash ? (int)(slash - page) + 1 : 0;
+    snprintf(path, sizeof path, "%.*s%s", dir, page, name);
+    serve_page(fd, path);
+}
+
+static void serve_api(int fd, const char *target)
+{
+    char body[1024];
+    int status = api ? api(target, body, sizeof body) : 404;
+    if (status != 200) snprintf(body, sizeof body, "{\"error\":\"not found\"}");
+    char hdr[256];
+    int h = snprintf(hdr, sizeof hdr,
+                     "HTTP/1.1 %d %s\r\nContent-Type: application/json\r\nContent-Length: %zu\r\n"
+                     "Cache-Control: no-store\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
+                     status, status == 200 ? "OK" : "Not Found", strlen(body));
+    write_all(fd, hdr, (size_t)h);
+    write_all(fd, body, strlen(body));
+}
+
 static void *client(void *arg)
 {
     int fd = (int)(intptr_t)arg;
@@ -111,8 +138,12 @@ static void *client(void *arg)
     ssize_t r = recv(fd, req, sizeof req - 1, 0);
     if (r > 0) {
         req[r] = 0;
-        if (strncmp(req, "GET /events", 11) == 0) serve_events(fd);
-        else if (strncmp(req, "GET / ", 6) == 0 || strncmp(req, "GET /index.html", 15) == 0) serve_page(fd);
+        char target[256] = "";
+        sscanf(req, "GET %255s", target);
+        if (strncmp(target, "/events", 7) == 0) serve_events(fd);
+        else if (!strcmp(target, "/") || !strcmp(target, "/index.html")) serve_page(fd, page);
+        else if (!strcmp(target, "/experiment") || !strcmp(target, "/experiment.html")) serve_sibling(fd, "experiment.html");
+        else if (strncmp(target, "/api/", 5) == 0) serve_api(fd, target);
         else {
             const char *nf = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
             write_all(fd, nf, strlen(nf));

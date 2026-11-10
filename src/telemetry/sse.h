@@ -16,4 +16,9 @@ int sse_start(int port, const char *page_path);
  * oldest events if a browser falls behind). data must be one line of JSON. */
 void sse_publish(const char *event, const char *data);
 
+/* Optional handler for GET /api/... requests (target is the path with any
+ * query string). Writes a JSON body into out and returns an HTTP status. */
+typedef int (*sse_api_fn)(const char *target, char *out, size_t n);
+void sse_set_api(sse_api_fn fn);
+
 #endif

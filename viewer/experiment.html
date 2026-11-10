@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shockable experiment</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #F3F0E8; --surface: #FBFAF6; --ink: #16181D; --muted: #6E6B63; --faint: #A29E93;
+    --line: #DCD6C8; --alert: #E8501A; --alert-tint: #FBE6DC; --ok: #2E8B57; --ok-tint: #DDEFE3;
+    --paper: #FCF3EF; --grid: #F7E3DD; --grid-major: #EDC1B8; --trace: #1A1D26;
+    --display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+    --body: 'Inter', system-ui, sans-serif;
+    --mono: 'IBM Plex Mono', ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body { background: var(--bg); color: var(--ink); font-family: var(--body); display: grid; grid-template-rows: auto auto 1fr auto; min-height: 700px; -webkit-font-smoothing: antialiased; }
+  .mono { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; color: var(--muted); text-transform: uppercase; }
+
+  .status { display: flex; justify-content: space-between; align-items: center; padding: 12px 32px; border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand svg { width: 34px; height: 34px; display: block; }
+  .brand b { font-family: var(--display); font-weight: 700; font-size: 25px; letter-spacing: .02em; }
+  nav { display: flex; gap: 22px; margin-left: 36px; }
+  nav a { color: var(--muted); text-decoration: none; font-size: 14px; font-weight: 500; padding: 4px 0; border-bottom: 2px solid transparent; }
+  nav a.on { color: var(--ink); border-bottom-color: var(--ink); }
+  .nmd { color: var(--alert); font-size: 12px; font-weight: 500; }
+
+  .head { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; padding: 26px 32px 6px; }
+  .head h1 { font-family: var(--display); font-weight: 600; font-size: 40px; line-height: 1; margin-top: 8px; }
+  .toggle { display: flex; align-items: center; gap: 12px; padding: 10px 16px 10px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); cursor: pointer; font: inherit; color: inherit; text-align: left; }
+  .toggle:hover { border-color: var(--faint); }
+  .toggle .sw { width: 40px; height: 22px; border-radius: 11px; background: #CFC9BC; position: relative; transition: background .2s; flex: none; }
+  .toggle .sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: left .2s; }
+  .toggle.on .sw { background: var(--ink); }
+  .toggle.on .sw::after { left: 20px; }
+  .toggle b { display: block; font-size: 14px; }
+  .toggle span.mono { font-size: 10px; letter-spacing: .04em; text-transform: none; }
+
+  .lanes { display: grid; grid-template-rows: 1fr 1fr; gap: 20px; padding: 18px 32px 12px; min-height: 0; }
+  .lane { display: grid; grid-template-columns: 210px 1fr 240px; gap: 24px; align-items: center; padding: 18px 20px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); min-height: 0; }
+  .lane h2 { font-family: var(--display); font-weight: 600; font-size: 30px; line-height: 1; }
+  .lane .sched { display: block; margin-top: 8px; font-size: 10px; letter-spacing: .04em; text-transform: none; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; padding: 6px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #ECE8DE; color: var(--muted); }
+  .chip.ok { background: var(--ok-tint); color: #1F5E3B; }
+  .chip.bad { background: var(--alert-tint); color: #9A3412; }
+  .decision { margin-top: 12px; font-size: 13px; color: var(--muted); }
+  .decision b { color: var(--ink); }
+  .decision b.s { color: var(--alert); }
+  .strip { position: relative; height: 100%; min-height: 120px; border: 1px solid var(--grid-major); border-radius: 6px; overflow: hidden; background: var(--paper); }
+  .strip canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .metrics .v { display: flex; align-items: baseline; gap: 6px; margin-top: 3px; }
+  .big { font-family: var(--display); font-weight: 600; line-height: .9; }
+  .missed { font-size: 44px; }
+  .unit { color: var(--muted); font-size: 12px; }
+  .pair { display: flex; gap: 22px; margin-top: 14px; }
+  .pair .big { font-size: 24px; }
+  .mini { position: relative; height: 40px; display: flex; align-items: flex-end; gap: 2px; margin-top: 14px; }
+  .mini i { flex: 1; min-height: 2px; border-radius: 1px; background: var(--ok); visibility: hidden; }
+  .mini i.bad { background: var(--alert); }
+  .mini .dl { position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--ink); }
+  .foot { padding: 4px 32px 18px; font-family: var(--mono); font-size: 10px; color: var(--muted); line-height: 1.5; letter-spacing: .02em; }
+
+  @media (max-height: 820px) {
+    .head { padding-top: 16px; } .head h1 { font-size: 32px; }
+    .lane { padding: 12px 16px; } .lane h2 { font-size: 26px; } .missed { font-size: 36px; }
+    .pair { margin-top: 8px; } .mini { margin-top: 8px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="status">
+  <div class="brand"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="34" height="34" viewBox="0 0 34 34"><defs><clipPath id="c1"><rect width="34" height="34"/></clipPath></defs><g clip-path="url(#c1)"><path transform="translate(4.2537 9.0995)" d="M6.707 7.643l1.03-5.648c.05-.276 .26-1.672 .357-1.841 .04-.07 .115-.125 .192-.145 .078-.021 .165-.004 .234 .037 .081 .048 .127 .123 .152 .212 .062 .218 .076 .462 .108 .687 .05 .347 .107 .691 .16 1.037l.518 3.398c.067 .467 .136 .933 .208 1.399 .04 .268 .084 .592 .144 .851 .037-.12 .098-.254 .145-.374 .197-.508 .394-1.018 .608-1.52 .152-.357 .554-.31 .873-.31l.691 .001c.654-.001 1.394-.021 2.039 .006 .18 .077 .253 .19 .263 .387-.123 .271-.213 .284-.503 .285-.241 .001-.486 .001-.727 .002l-2.101-.001c-.104 .295-.258 .66-.373 .958l-.505 1.325c-.043 .109-.256 .682-.29 .733-.048 .07-.121 .119-.205 .134-.219 .043-.344-.072-.381-.281-.04-.226-.074-.451-.108-.678l-.216-1.427-.694-4.466c-.126 .624-.23 1.273-.342 1.903l-.719 3.991-.159 .86c-.046 .252-.056 .768-.339 .848-.091 .026-.278-.021-.321-.104-.096-.188-.119-.452-.152-.661l-.132-.858-.489-3.089c-.066-.414-.14-1.09-.235-1.466l-.006-.025-.652 1.398c-.112 .241-.228 .512-.362 .741-.037 .063-.139 .138-.204 .144-.187 .017-.401 .011-.59 .012l-1.188 .001-1.406-.002c-.241-.001-.486 .006-.726-.007-.414-.022-.397-.648 .001-.663 1.212-.046 2.432 .008 3.644-.015 .078-.162 .153-.346 .229-.512 .253-.549 .501-1.1 .743-1.654 .132-.297 .255-.605 .405-.895 .115-.225 .511-.184 .572 .088 .047 .211 .074 .415 .108 .629 .067 .408 .13 .818 .188 1.228 .061 .416 .131 .828 .194 1.243 .102 .702 .208 1.403 .319 2.104z" fill="#16181D"/><path transform="translate(6.499 12.3008)" d="M14.989 0c.012 .056 .013 .106 .013 .164-.008 .972-.003 1.946-.006 2.918l-.001 1.252c0 .291 .007 .615-.024 .902-.11 .997-.582 1.935-1.284 2.646-.714 .72-1.652 1.174-2.66 1.289-.246 .029-.549 .03-.797 .031l-3.711 .002h-1.345c-.627-.001-1.181 .018-1.796-.141-.781-.207-1.493-.617-2.065-1.187-.725-.73-1.176-1.687-1.278-2.71-.036-.364-.026-.808-.026-1.177 0-.236 .002-.467-.009-.704h.732c.008 1.531-.169 2.721 .976 3.97 .679 .742 1.625 1.184 2.63 1.229 .443 .019 .941 .01 1.388 .01l2.313-.002 1.629-.003c.589-.001 1.123 .032 1.701-.103 .644-.151 1.238-.468 1.722-.919 .684-.637 1.106-1.507 1.182-2.438 .032-.378 .01-1.034 .01-1.437l.001-1.627c.001-.334-.007-.704 .006-1.035 .128-.199 .551-.754 .699-.93z" fill="#16181D"/><path transform="translate(6.503 6.4977)" d="M4.725 .003h3.875l1.247-.002c.617-.001 1.133-.02 1.737 .134 .654 .166 1.136 .425 1.677 .817-.078 .133-.321 .44-.422 .563-.399-.252-.655-.432-1.124-.593-.729-.251-1.424-.201-2.182-.201h-2.26l-1.969 .001c-.952 .001-1.576-.048-2.474 .385-1.212 .574-2.04 1.837-2.097 3.174-.017 .397-.006 .814-.006 1.214l.002 2.157c-.242 .001-.483 0-.724-.003v-2.174c-.001-.387-.017-.948 .013-1.323 .077-1.064 .534-2.066 1.287-2.822 .743-.745 1.723-1.208 2.771-1.309 .211-.021 .436-.018 .649-.018z" fill="#16181D"/><path transform="translate(17.3588 5.564)" d="M0 5.906c.378-.532 .863-1.139 1.265-1.662l1.653-2.173c.32-.415 .637-.833 .951-1.253 .177-.239 .428-.596 .616-.818-.091 .255-.234 .555-.345 .807l-.581 1.32-.705 1.638c-.132 .308-.269 .639-.416 .938 .838 .005 1.687-.035 2.527-.04-.31 .433-.714 .921-1.044 1.351l-2.597 3.341c-.01-.197-.084-.309-.263-.386 .079-.19 .169-.373 .251-.562l.709-1.638c.111-.256 .289-.633 .377-.886-.781-.017-1.608 .033-2.398 .023z" fill="#fd4d09"/></g></svg><b>Shockable</b>
+    <nav><a href="/">Monitor</a><a href="/experiment" class="on">Experiment</a></nav>
+  </div>
+  <span class="nmd">Not a medical device</span>
+</header>
+
+<section class="head">
+  <div>
+    <span class="mono">Experiment · same heart, two priorities</span>
+    <h1>One heartbeat stream. Two analysers. Only the priority differs.</h1>
+  </div>
+  <button class="toggle" id="toggle" type="button" aria-pressed="false">
+    <span class="sw"></span>
+    <span><b id="toggleLabel">Background load OFF</b><span class="mono">4 busy threads · priority 10</span></span>
+  </button>
+</section>
+
+<section class="lanes">
+  <div class="lane" id="lane-naive">
+    <div>
+      <h2>Normal priority</h2>
+      <span class="mono sched">SCHED_OTHER · priority 10</span>
+      <div class="chip" data-k="chip">Waiting</div>
+      <div class="decision" data-k="dec"></div>
+    </div>
+    <div class="strip"><canvas></canvas></div>
+    <div class="metrics">
+      <span class="mono">Deadlines missed</span>
+      <div class="v"><span class="big missed" data-k="missed">&ndash;</span><span class="unit" data-k="of"></span></div>
+      <div class="pair">
+        <div><span class="mono">Worst</span><div class="v"><span class="big" data-k="worst">&ndash;</span><span class="unit">ms</span></div></div>
+        <div><span class="mono">Mean</span><div class="v"><span class="big" data-k="mean">&ndash;</span><span class="unit">ms</span></div></div>
+      </div>
+      <div class="mini" data-k="mini"><div class="dl"></div></div>
+    </div>
+  </div>
+  <div class="lane" id="lane-rt">
+    <div>
+      <h2>Real-time priority</h2>
+      <span class="mono sched">SCHED_FIFO · priority 40</span>
+      <div class="chip" data-k="chip">Waiting</div>
+      <div class="decision" data-k="dec"></div>
+    </div>
+    <div class="strip"><canvas></canvas></div>
+    <div class="metrics">
+      <span class="mono">Deadlines missed</span>
+      <div class="v"><span class="big missed" data-k="missed">&ndash;</span><span class="unit" data-k="of"></span></div>
+      <div class="pair">
+        <div><span class="mono">Worst</span><div class="v"><span class="big" data-k="worst">&ndash;</span><span class="unit">ms</span></div></div>
+        <div><span class="mono">Mean</span><div class="v"><span class="big" data-k="mean">&ndash;</span><span class="unit">ms</span></div></div>
+      </div>
+      <div class="mini" data-k="mini"><div class="dl"></div></div>
+    </div>
+  </div>
+</section>
+
+<p class="foot" id="foot">Both analysers read the same /dev/ecg0 stream at the same moment, with the same code on the same CPU: only the scheduling priority differs. Bars: worst processing time of each second against the 4 ms deadline (dark line), capped at 8 ms. Totals count from the start of the run.</p>
+
+<script>
+(() => {
+  const FS = 250, SWEEP = 8 * FS, GAP = Math.round(0.25 * FS);
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const fmtMs = us => { const ms = us / 1000; return ms >= 100 ? ms.toFixed(0) : ms >= 1 ? ms.toFixed(2) : ms.toFixed(3); };
+  const fmtLag = us => us >= 1e6 ? (us / 1e6).toFixed(1) + ' s' : Math.round(us / 1000) + ' ms';
+
+  class Lane {
+    constructor(id) {
+      this.el = document.getElementById(id);
+      this.cv = this.el.querySelector('canvas');
+      this.ctx = this.cv.getContext('2d');
+      this.buf = new Float32Array(SWEEP).fill(NaN);
+      this.lastN = -1; this.dirty = true; this.secs = [];
+      this.bars = [];
+      const mini = this.q('mini');
+      for (let k = 0; k < 30; k++) { const i = document.createElement('i'); mini.appendChild(i); this.bars.push(i); }
+    }
+    q(k) { return this.el.querySelector(`[data-k="${k}"]`); }
+    resize() {
+      const dpr = window.devicePixelRatio || 1, r = this.cv.getBoundingClientRect();
+      this.W = r.width; this.H = r.height; this.dpr = dpr;
+      this.cv.width = Math.round(r.width * dpr); this.cv.height = Math.round(r.height * dpr);
+      const p = this.paper = document.createElement('canvas');
+      p.width = this.cv.width; p.height = this.cv.height;
+      const g = p.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.fillStyle = css('--paper'); g.fillRect(0, 0, this.W, this.H);
+      const s = this.W / SWEEP * FS * 0.04, yc = this.H * 0.55;
+      for (let k = 0; k * s <= this.W; k++) {
+        g.strokeStyle = k % 5 === 0 ? css('--grid-major') : css('--grid');
+        g.beginPath(); g.moveTo(Math.round(k * s) + .5, 0); g.lineTo(Math.round(k * s) + .5, this.H); g.stroke();
+      }
+      for (let k = -Math.ceil(yc / s); k * s + yc <= this.H; k++) {
+        g.strokeStyle = k % 5 === 0 ? css('--grid-major') : css('--grid');
+        g.beginPath(); g.moveTo(0, Math.round(yc + k * s) + .5); g.lineTo(this.W, Math.round(yc + k * s) + .5); g.stroke();
+      }
+      this.dirty = true;
+    }
+    add(n0, s) {
+      for (let k = 0; k < s.length; k++) {
+        const i = (n0 + k) % SWEEP;
+        this.buf[i] = s[k];
+        for (let g = 1; g <= GAP; g++) this.buf[(i + g) % SWEEP] = NaN;
+      }
+      this.lastN = n0 + s.length - 1; this.dirty = true;
+    }
+    draw() {
+      if (!this.dirty || !this.W) return;
+      this.dirty = false;
+      const c = this.ctx, W = this.W, H = this.H;
+      c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(this.paper, 0, 0);
+      c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      c.strokeStyle = css('--trace'); c.lineWidth = 1.5; c.lineJoin = 'round';
+      c.beginPath();
+      let pen = false;
+      const mv = H / 3.6;
+      for (let i = 0; i < SWEEP; i++) {
+        const v = this.buf[i];
+        if (Number.isNaN(v)) { pen = false; continue; }
+        const px = i / SWEEP * W, py = Math.max(2, Math.min(H - 2, H * 0.55 - v / 1000 * mv));
+        if (!pen) { c.moveTo(px, py); pen = true; } else c.lineTo(px, py);
+      }
+      c.stroke();
+      if (this.lastN >= 0) {                       // the pen
+        const px = (this.lastN % SWEEP) / SWEEP * W + 1;
+        c.fillStyle = this.late ? css('--alert') : css('--ok');
+        c.fillRect(px, 0, 2, H);
+      }
+    }
+    win(w) {
+      const d = this.q('dec');
+      d.innerHTML = 'Decision: <b class="' + (w.shock ? 's' : '') + '">' + (w.shock ? 'Shockable' : 'Not shockable') + '</b>';
+    }
+    stats(s) {
+      const sec = s.sec_max_us != null ? s.sec_max_us : s.max_late_us;
+      this.secs.push(sec);
+      while (this.secs.length > 30) this.secs.shift();
+      const pad = 30 - this.secs.length;
+      this.bars.forEach((i, k) => {
+        const v = k < pad ? null : this.secs[k - pad];
+        i.style.visibility = v == null ? 'hidden' : 'visible';
+        if (v == null) return;
+        i.style.height = Math.min(40, Math.max(2, v / 8000 * 40)) + 'px';   // 0..8 ms, deadline at 4
+        i.className = v > s.deadline_us ? 'bad' : '';
+      });
+      this.late = sec > s.deadline_us;
+      const chip = this.q('chip');
+      chip.className = 'chip ' + (this.late ? 'bad' : 'ok');
+      chip.textContent = this.late ? '⚠ Up to ' + fmtLag(sec) + ' behind the heart' : '✓ Keeping pace';
+      const m = this.q('missed');
+      m.textContent = s.missed.toLocaleString();
+      m.style.color = s.missed ? css('--alert') : css('--ok');
+      this.q('of').textContent = 'of ' + s.processed.toLocaleString();
+      this.q('worst').textContent = fmtMs(s.max_late_us);
+      this.q('mean').textContent = fmtMs(s.mean_late_us);
+    }
+  }
+
+  const lanes = { naive: new Lane('lane-naive'), rt: new Lane('lane-rt') };
+  const all = Object.values(lanes);
+  const resize = () => all.forEach(l => l.resize());
+  window.addEventListener('resize', resize);
+  if (document.fonts) document.fonts.ready.then(resize);
+  resize();
+  (function frame() { all.forEach(l => l.draw()); requestAnimationFrame(frame); })();
+
+  // background load switch
+  const tg = document.getElementById('toggle');
+  function showLoad(on) {
+    tg.classList.toggle('on', on);
+    tg.setAttribute('aria-pressed', on);
+    document.getElementById('toggleLabel').textContent = 'Background load ' + (on ? 'ON' : 'OFF');
+  }
+  const src = new URLSearchParams(location.search).get('src') || '';
+  tg.addEventListener('click', () => {
+    const on = !tg.classList.contains('on');
+    fetch(src + '/api/load?on=' + (on ? 1 : 0)).then(r => r.json()).then(j => showLoad(j.load)).catch(() => {});
+  });
+  fetch(src + '/api/status').then(r => r.json()).then(j => showLoad(j.load)).catch(() => {});
+
+  const es = new EventSource(src + '/events');
+  for (const [k, lane] of Object.entries(lanes)) {
+    es.addEventListener(k + ':ecg', e => { const m = JSON.parse(e.data); lane.add(m.n, m.s); });
+    es.addEventListener(k + ':win', e => lane.win(JSON.parse(e.data)));
+    es.addEventListener(k + ':stats', e => lane.stats(JSON.parse(e.data)));
+  }
+  es.addEventListener('load', e => showLoad(JSON.parse(e.data).load));
+})();
+</script>
+</body>
+</html>
