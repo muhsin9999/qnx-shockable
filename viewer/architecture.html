@@ -1,0 +1,661 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shockable architecture</title>
+<meta name="description" content="How Shockable, a real-time AED shock-advisory system, runs on QNX 8.0: processes, priorities, message passing and a real kernel trace.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #F3F0E8; --surface: #FBFAF6; --ink: #16181D; --muted: #6E6B63; --faint: #A29E93;
+    --line: #DCD6C8; --guide: #E4DED0; --alert: #E8501A; --alert-tint: #FBE6DC; --ok: #2E8B57; --ok-tint: #DDEFE3;
+    --hog: #D9D3C5; --tel: #7A8CA5; --kern: #EAE5DA; --rowbg: #F1EDE4;
+    --display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+    --body: 'Inter', system-ui, sans-serif;
+    --mono: 'IBM Plex Mono', ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body { background: var(--bg); color: var(--ink); font-family: var(--body); display: flex; flex-direction: column; min-height: 640px; -webkit-font-smoothing: antialiased; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: left; }
+  :focus-visible { outline: 2px solid var(--alert); outline-offset: 2px; }
+
+  .status { display: flex; justify-content: space-between; align-items: center; padding: 12px 32px; border-bottom: 1px solid var(--line); flex: none; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand svg { width: 34px; height: 34px; display: block; }
+  .brand b { font-family: var(--display); font-weight: 700; font-size: 25px; letter-spacing: .02em; }
+  nav { display: flex; gap: 22px; margin-left: 36px; }
+  nav a { color: var(--muted); text-decoration: none; font-size: 14px; font-weight: 500; padding: 4px 0; border-bottom: 2px solid transparent; }
+  nav a:hover { color: var(--ink); }
+  nav a.on { color: var(--ink); font-weight: 600; border-bottom-color: var(--ink); }
+  .nmd { color: var(--alert); font-size: 12px; font-weight: 500; }
+
+  .head { padding: 22px 32px 0; border-bottom: 1px solid var(--line); flex: none; }
+  .eyebrow { font-family: var(--mono); font-size: 11px; letter-spacing: .1em; color: var(--muted); text-transform: uppercase; }
+  .head h1 { font-family: var(--display); font-weight: 600; font-size: 40px; line-height: 1.05; margin-top: 8px; }
+  .tabs { display: flex; gap: 32px; margin-top: 16px; }
+  .tabs a { font-size: 15px; color: var(--muted); text-decoration: none; padding-bottom: 11px; border-bottom: 3px solid transparent; }
+  .tabs a:hover { color: var(--ink); }
+  .tabs a.on { color: var(--ink); font-weight: 600; border-bottom-color: var(--alert); }
+
+  main { flex: 1; min-height: 0; display: flex; }
+  .view { display: none; flex: 1; min-height: 0; }
+  .view.on { display: flex; }
+
+  /* ---------- map ---------- */
+  .stagewrap { flex: 1; min-width: 0; position: relative; overflow: hidden; }
+  .stage { position: absolute; left: 0; top: 0; width: 1066px; height: 690px; transform-origin: 0 0; }
+  .stage svg.edges { position: absolute; inset: 0; width: 1066px; height: 690px; overflow: visible; pointer-events: none; }
+  .tick { position: absolute; font-family: var(--mono); font-size: 12px; font-weight: 600; }
+  .lbl { position: absolute; font-family: var(--mono); font-size: 10px; letter-spacing: .03em; color: var(--muted); white-space: nowrap; transition: color .2s, opacity .2s; }
+  .lbl.hot { color: var(--alert); }
+  .lbl.ink { color: var(--ink); }
+  .node { position: absolute; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 13px 15px; display: flex; flex-direction: column; gap: 6px; transition: border-color .2s, box-shadow .2s, opacity .2s; }
+  .node:hover { border-color: var(--faint); }
+  .node.sel { border: 2px solid var(--alert); padding: 12px 14px; }
+  .node.dim { opacity: .6; }
+  .node.quiet { opacity: .45; }
+  .node .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .node .nm { font-family: var(--display); font-weight: 600; font-size: 22px; line-height: 1.1; }
+  .node.big .nm { font-size: 28px; }
+  .node .pr { font-family: var(--mono); font-size: 10px; letter-spacing: .05em; color: var(--muted); }
+  .node.sel .pr { color: var(--alert); }
+  .node .ds { font-size: 12px; line-height: 1.45; color: var(--muted); }
+  .node .mt { font-family: var(--mono); font-size: 10px; letter-spacing: .03em; }
+  .pipe { display: flex; gap: 6px; padding-top: 8px; font-family: var(--mono); font-size: 10px; letter-spacing: .03em; flex-wrap: wrap; }
+  .pipe i { font-style: normal; color: var(--faint); }
+  .pipe span { transition: color .2s; }
+  .pipe span.hot { color: var(--alert); font-weight: 600; }
+  .kernel { position: absolute; left: 28px; top: 592px; width: 1010px; height: 62px; background: var(--ink); border-radius: 8px; padding: 0 20px; display: flex; justify-content: space-between; align-items: center; color: #F3F0E8; transition: box-shadow .2s; }
+  .kernel.sel { box-shadow: 0 0 0 3px var(--alert); }
+  .kernel b { font-family: var(--display); font-weight: 600; font-size: 22px; }
+  .kernel span { font-family: var(--mono); font-size: 11px; letter-spacing: .05em; color: #C9C3B5; word-spacing: .4em; }
+  .hint { position: absolute; left: 28px; top: 670px; font-family: var(--mono); font-size: 10px; letter-spacing: .03em; color: var(--muted); }
+  .dot { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: var(--alert); border: 3px solid #fff; box-shadow: 0 0 0 9px rgba(232,80,26,.18); transition: left .6s cubic-bezier(.4,0,.2,1), top .6s cubic-bezier(.4,0,.2,1), opacity .3s; z-index: 5; pointer-events: none; }
+  .dot.crash { background: var(--ink); box-shadow: 0 0 0 9px rgba(22,24,29,.15); }
+
+  .panel { width: 380px; flex: none; background: var(--surface); border-left: 1px solid var(--line); padding: 22px 28px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+  .panel hr { border: 0; border-top: 1px solid var(--line); }
+  .panel h2 { font-family: var(--display); font-weight: 600; font-size: 34px; line-height: 1; }
+  .ttl { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; margin-top: 6px; }
+  .ttl .sch { font-family: var(--mono); font-size: 11px; letter-spacing: .05em; color: var(--alert); padding-bottom: 4px; white-space: nowrap; }
+  .panel p.d { font-size: 13px; line-height: 1.5; color: var(--muted); margin-top: 8px; }
+  .metric { display: flex; align-items: baseline; gap: 12px; margin-top: 8px; }
+  .metric b { font-family: var(--display); font-weight: 600; font-size: 24px; white-space: nowrap; }
+  .metric span { font-size: 12px; color: var(--muted); line-height: 1.35; }
+  .steps { list-style: none; margin-top: 4px; }
+  .steps li { display: flex; gap: 10px; font-size: 13px; line-height: 1.45; margin-top: 6px; }
+  .steps li i { font-style: normal; font-family: var(--mono); font-size: 10px; color: var(--alert); padding-top: 2px; }
+  .code a { display: block; font-family: var(--mono); font-size: 11px; color: var(--ink); margin-top: 6px; text-underline-offset: 3px; }
+  .note { font-size: 12px; color: var(--muted); line-height: 1.5; }
+
+  .jsw { display: flex; gap: 20px; border-bottom: 1px solid var(--line); }
+  .jsw button { font-size: 13px; color: var(--muted); padding-bottom: 10px; border-bottom: 2px solid transparent; }
+  .jsw button.on { color: var(--ink); font-weight: 600; border-bottom-color: var(--ink); }
+  .jsteps { list-style: none; }
+  .jsteps li { display: flex; gap: 14px; cursor: pointer; }
+  .jsteps .rail { width: 16px; flex: none; display: flex; flex-direction: column; align-items: center; padding-top: 15px; }
+  .jsteps .rail i { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--faint); flex: none; transition: background .2s, border-color .2s; }
+  .jsteps .rail u { width: 1px; flex: 1; background: var(--line); margin-top: 2px; }
+  .jsteps li:last-child .rail u { visibility: hidden; }
+  .jsteps .tx { flex: 1; padding: 11px 0; }
+  .jsteps .hd { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+  .jsteps .hd b { font-size: 14px; font-weight: 600; color: var(--faint); transition: color .2s; }
+  .jsteps .hd span { font-family: var(--mono); font-size: 11px; color: var(--faint); white-space: nowrap; }
+  .jsteps .ds { font-size: 12px; line-height: 1.45; color: var(--faint); margin-top: 3px; transition: color .2s; }
+  .jsteps li.done .rail i { background: var(--ink); border-color: var(--ink); }
+  .jsteps li.done .rail u { background: var(--ink); }
+  .jsteps li.done b, .jsteps li.done .ds { color: var(--muted); }
+  .jsteps li.cur .rail i { background: var(--alert); border-color: var(--alert); }
+  .jsteps li.cur b { color: var(--ink); }
+  .jsteps li.cur .hd span { color: var(--alert); }
+  .jsteps li.cur .ds { color: var(--muted); }
+  .jctl { display: flex; align-items: center; gap: 10px; }
+  .round { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); display: grid; place-items: center; }
+  .round:hover { border-color: var(--faint); }
+  .round.fill { background: var(--ink); border-color: var(--ink); }
+  .round svg { width: 15px; height: 15px; }
+  .jctl .pos { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-left: 4px; }
+
+  /* ---------- kernel trace ---------- */
+  #v-trace { flex-direction: column; padding: 18px 32px 18px; gap: 16px; overflow-y: auto; }
+  .tctl { display: flex; justify-content: space-between; align-items: center; gap: 20px; flex-wrap: wrap; }
+  .tctl .src { font-family: var(--mono); font-size: 11px; letter-spacing: .03em; color: var(--muted); }
+  .scrub { display: flex; align-items: center; gap: 12px; }
+  .scrub .mono { font-family: var(--mono); font-size: 10px; color: var(--muted); min-width: 64px; }
+  .scrub input { width: 300px; accent-color: var(--alert); }
+  .lanes { display: flex; flex-direction: column; gap: 18px; flex: 1; min-height: 0; }
+  .tlane { display: grid; grid-template-columns: 220px 1fr; gap: 20px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 22px 18px 16px; flex: 1; min-height: 190px; }
+  .tlane h2 { font-family: var(--display); font-weight: 600; font-size: 24px; line-height: 1; }
+  .tlane .sch { font-family: var(--mono); font-size: 10px; letter-spacing: .05em; color: var(--muted); margin-top: 6px; }
+  .tlane .val { font-family: var(--display); font-weight: 600; font-size: 30px; line-height: 1; margin-top: 14px; }
+  .tlane .vl { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .tlane .sub { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-top: 6px; }
+  .tlane .cv { position: relative; height: 100%; min-height: 150px; }
+  .tlane canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .legend { display: flex; gap: 22px; flex-wrap: wrap; align-items: center; font-size: 12px; }
+  .legend span { display: inline-flex; align-items: center; gap: 8px; }
+  .legend i { width: 12px; height: 12px; border-radius: 2px; display: inline-block; }
+  .tip { position: fixed; pointer-events: none; background: var(--ink); color: #F3F0E8; font-family: var(--mono); font-size: 11px; padding: 6px 9px; border-radius: 5px; white-space: nowrap; z-index: 20; display: none; }
+
+  /* ---------- decisions ---------- */
+  #v-decisions { overflow-y: auto; padding: 24px 32px 32px; }
+  .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; align-content: start; width: 100%; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 20px 22px; }
+  .card .n { font-family: var(--mono); font-size: 10px; color: var(--alert); letter-spacing: .08em; }
+  .card h3 { font-family: var(--display); font-weight: 600; font-size: 24px; line-height: 1.1; margin-top: 8px; }
+  .card p { font-size: 13px; line-height: 1.55; color: var(--muted); margin-top: 8px; }
+  .card .ev { font-family: var(--mono); font-size: 10px; color: var(--ink); margin-top: 12px; letter-spacing: .02em; }
+
+  /* ---------- capture viewer (static site only) ---------- */
+  .shot { position: fixed; inset: 0; background: rgba(22,24,29,.72); display: none; align-items: center; justify-content: center; z-index: 30; padding: 32px; }
+  .shot.on { display: flex; }
+  .shot figure { background: var(--surface); border-radius: 10px; padding: 14px; max-width: min(1200px, 100%); max-height: 100%; display: flex; flex-direction: column; gap: 10px; }
+  .shot img { max-width: 100%; max-height: calc(100vh - 140px); border-radius: 6px; border: 1px solid var(--line); }
+  .shot figcaption { display: flex; justify-content: space-between; gap: 16px; align-items: center; font-size: 13px; color: var(--muted); }
+  .shot figcaption button { font-family: var(--mono); font-size: 11px; color: var(--ink); }
+
+  @media (max-height: 820px) {
+    .head { padding-top: 14px; } .head h1 { font-size: 32px; } .tabs { margin-top: 10px; }
+  }
+  @media (max-width: 1100px) {
+    .view.on { flex-direction: column; overflow-y: auto; }
+    .stagewrap { flex: none; }
+    .panel { width: auto; border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
+    .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 700px) {
+    .status { padding: 10px 16px; } .brand { flex-wrap: wrap; row-gap: 6px; } nav { margin-left: 0; width: 100%; gap: 18px; } .nmd { display: none; }
+    .head { padding: 14px 16px 0; } .head h1 { font-size: 28px; } .tabs { gap: 18px; overflow-x: auto; }
+    #v-trace, #v-decisions { padding: 16px; }
+    .lanes { flex: none; } .tlane { grid-template-columns: 1fr; flex: none; min-height: 0; } .tlane .cv { height: 180px; min-height: 0; }
+    .scrub input { width: 160px; }
+    .cards { grid-template-columns: 1fr; }
+    .panel { padding: 20px 16px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="status">
+  <div class="brand"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="34" height="34" viewBox="0 0 34 34"><defs><clipPath id="c1"><rect width="34" height="34"/></clipPath></defs><g clip-path="url(#c1)"><path transform="translate(4.2537 9.0995)" d="M6.707 7.643l1.03-5.648c.05-.276 .26-1.672 .357-1.841 .04-.07 .115-.125 .192-.145 .078-.021 .165-.004 .234 .037 .081 .048 .127 .123 .152 .212 .062 .218 .076 .462 .108 .687 .05 .347 .107 .691 .16 1.037l.518 3.398c.067 .467 .136 .933 .208 1.399 .04 .268 .084 .592 .144 .851 .037-.12 .098-.254 .145-.374 .197-.508 .394-1.018 .608-1.52 .152-.357 .554-.31 .873-.31l.691 .001c.654-.001 1.394-.021 2.039 .006 .18 .077 .253 .19 .263 .387-.123 .271-.213 .284-.503 .285-.241 .001-.486 .001-.727 .002l-2.101-.001c-.104 .295-.258 .66-.373 .958l-.505 1.325c-.043 .109-.256 .682-.29 .733-.048 .07-.121 .119-.205 .134-.219 .043-.344-.072-.381-.281-.04-.226-.074-.451-.108-.678l-.216-1.427-.694-4.466c-.126 .624-.23 1.273-.342 1.903l-.719 3.991-.159 .86c-.046 .252-.056 .768-.339 .848-.091 .026-.278-.021-.321-.104-.096-.188-.119-.452-.152-.661l-.132-.858-.489-3.089c-.066-.414-.14-1.09-.235-1.466l-.006-.025-.652 1.398c-.112 .241-.228 .512-.362 .741-.037 .063-.139 .138-.204 .144-.187 .017-.401 .011-.59 .012l-1.188 .001-1.406-.002c-.241-.001-.486 .006-.726-.007-.414-.022-.397-.648 .001-.663 1.212-.046 2.432 .008 3.644-.015 .078-.162 .153-.346 .229-.512 .253-.549 .501-1.1 .743-1.654 .132-.297 .255-.605 .405-.895 .115-.225 .511-.184 .572 .088 .047 .211 .074 .415 .108 .629 .067 .408 .13 .818 .188 1.228 .061 .416 .131 .828 .194 1.243 .102 .702 .208 1.403 .319 2.104z" fill="#16181D"/><path transform="translate(6.499 12.3008)" d="M14.989 0c.012 .056 .013 .106 .013 .164-.008 .972-.003 1.946-.006 2.918l-.001 1.252c0 .291 .007 .615-.024 .902-.11 .997-.582 1.935-1.284 2.646-.714 .72-1.652 1.174-2.66 1.289-.246 .029-.549 .03-.797 .031l-3.711 .002h-1.345c-.627-.001-1.181 .018-1.796-.141-.781-.207-1.493-.617-2.065-1.187-.725-.73-1.176-1.687-1.278-2.71-.036-.364-.026-.808-.026-1.177 0-.236 .002-.467-.009-.704h.732c.008 1.531-.169 2.721 .976 3.970 .679 .742 1.625 1.184 2.63 1.229 .443 .019 .941 .01 1.388 .01l2.313-.002 1.629-.003c.589-.001 1.123 .032 1.701-.103 .644-.151 1.238-.468 1.722-.919 .684-.637 1.106-1.507 1.182-2.438 .032-.378 .01-1.034 .01-1.437l.001-1.627c.001-.334-.007-.704 .006-1.035 .128-.199 .551-.754 .699-.93z" fill="#16181D"/><path transform="translate(6.503 6.4977)" d="M4.725 .003h3.875l1.247-.002c.617-.001 1.133-.02 1.737 .134 .654 .166 1.136 .425 1.677 .817-.078 .133-.321 .44-.422 .563-.399-.252-.655-.432-1.124-.593-.729-.251-1.424-.201-2.182-.201h-2.26l-1.969 .001c-.952 .001-1.576-.048-2.474 .385-1.212 .574-2.04 1.837-2.097 3.174-.017 .397-.006 .814-.006 1.214l.002 2.157c-.242 .001-.483 0-.724-.003v-2.174c-.001-.387-.017-.948 .013-1.323 .077-1.064 .534-2.066 1.287-2.822 .743-.745 1.723-1.208 2.771-1.309 .211-.021 .436-.018 .649-.018z" fill="#16181D"/><path transform="translate(17.3588 5.564)" d="M0 5.906c.378-.532 .863-1.139 1.265-1.662l1.653-2.173c.32-.415 .637-.833 .951-1.253 .177-.239 .428-.596 .616-.818-.091 .255-.234 .555-.345 .807l-.581 1.32-.705 1.638c-.132 .308-.269 .639-.416 .938 .838 .005 1.687-.035 2.527-.04-.31 .433-.714 .921-1.044 1.351l-2.597 3.341c-.01-.197-.084-.309-.263-.386 .079-.19 .169-.373 .251-.562l.709-1.638c.111-.256 .289-.633 .377-.886-.781-.017-1.608 .033-2.398 .023z" fill="#fd4d09"/></g></svg><b>Shockable</b>
+    <nav><a href="/" data-shot="monitor">Monitor</a><a href="/experiment" data-shot="experiment">Experiment</a><a href="/architecture" class="on">Architecture</a></nav>
+  </div>
+  <span class="nmd">Not a medical device</span>
+</header>
+
+<section class="head">
+  <div class="eyebrow" id="eyebrow">Architecture · QNX 8.0 · QEMU x86_64</div>
+  <h1 id="title">Four processes on one microkernel. Priority decides who runs.</h1>
+  <div class="tabs" role="tablist">
+    <a href="#map" data-tab="map" class="on">Map</a>
+    <a href="#journeys" data-tab="journeys">Journeys</a>
+    <a href="#trace" data-tab="trace">Kernel trace</a>
+    <a href="#decisions" data-tab="decisions">Decisions</a>
+  </div>
+</section>
+
+<main>
+  <!-- map + journeys share one stage -->
+  <section class="view on" id="v-map">
+    <div class="stagewrap" id="stagewrap">
+      <div class="stage" id="stage">
+        <svg class="edges" id="edges" viewBox="0 0 1066 690" aria-hidden="true"></svg>
+        <div class="lbl" style="left:28px;top:26px;letter-spacing:.1em">PRIORITY</div>
+        <div class="tick" style="left:28px;top:114px">50</div>
+        <div class="tick" style="left:28px;top:254px">40</div>
+        <div class="tick" style="left:28px;top:464px">12 · 10</div>
+        <div class="lbl" style="left:28px;top:540px;font-size:9px">higher runs first</div>
+        <div id="nodes"></div>
+        <div id="labels"></div>
+        <button class="kernel" id="n-kernel" data-node="kernel"><b>procnto · QNX 8.0 microkernel</b><span>message passing · priority scheduler · timers · shared memory</span></button>
+        <div class="hint" id="hint">Click a process for what it does and what was measured. Orange: the path one heartbeat sample takes.</div>
+        <div class="dot" id="dot" style="opacity:0"></div>
+      </div>
+    </div>
+    <aside class="panel" id="panel" aria-live="polite"></aside>
+  </section>
+
+  <section class="view" id="v-trace">
+    <div class="tctl">
+      <div class="src">tracelogger · 1 s recorded on QNX with 4 busy threads running · showing 24 ms</div>
+      <div class="scrub">
+        <button class="round fill" id="tplay" aria-label="Play"></button>
+        <span class="mono" id="tfrom">0 ms</span>
+        <input type="range" id="tpos" min="0" max="966" step="1" value="300" aria-label="Position in the trace (ms)">
+        <span class="mono">1000 ms</span>
+      </div>
+    </div>
+    <div class="lanes">
+      <div class="tlane">
+        <div>
+          <h2>Real-time priority</h2>
+          <div class="sch">SCHED_FIFO 40</div>
+          <div class="val" style="color:var(--ok)" id="rt-med"></div>
+          <div class="vl">median wait for a CPU</div>
+          <div class="sub" id="rt-sub"></div>
+        </div>
+        <div class="cv"><canvas id="c-rt"></canvas></div>
+      </div>
+      <div class="tlane">
+        <div>
+          <h2>Normal priority</h2>
+          <div class="sch">SCHED_OTHER 10</div>
+          <div class="val" style="color:var(--alert)" id="nv-med"></div>
+          <div class="vl">median wait for a CPU</div>
+          <div class="sub" id="nv-sub"></div>
+        </div>
+        <div class="cv"><canvas id="c-nv"></canvas></div>
+      </div>
+    </div>
+    <div class="legend">
+      <span><i style="background:var(--alert)"></i>shockable (analyser)</span>
+      <span><i style="background:var(--ink)"></i>ecg-adc (driver)</span>
+      <span><i style="background:var(--hog)"></i>hog (busy threads)</span>
+      <span><i style="background:var(--tel)"></i>telemetry</span>
+      <span><i style="background:var(--kern);border:1px solid var(--line)"></i>kernel / idle</span>
+      <span><i style="background:var(--alert);width:24px;height:8px"></i>waiting for a CPU after its sample arrived</span>
+    </div>
+  </section>
+
+  <section class="view" id="v-decisions"><div class="cards" id="cards"></div></section>
+</main>
+
+<div class="tip" id="tip"></div>
+<div class="shot" id="shot" role="dialog" aria-modal="true"><figure><img id="shot-img" alt=""><figcaption><span id="shot-cap"></span><button id="shot-close">Close ✕</button></figcaption></figure></div>
+
+<script src="arch-trace.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+
+/* ------------------------------------------------------------------ */
+/* The system, as built. Every number below was measured on QNX 8.0   */
+/* (QEMU x86_64, 2 vCPUs) and is reported in the README.              */
+/* ------------------------------------------------------------------ */
+const NODES = {
+  adc: { x: 96, y: 82, w: 250, name: 'ecg-adc', prio: 'FIFO 50', sched: 'SCHED_FIFO 50',
+    card: 'Driver. Publishes /dev/ecg0 and delivers one sample every 4 ms.', meta: 'resource manager · timer pulse',
+    desc: 'A QNX resource manager. It registers /dev/ecg0 with the process manager; a kernel timer pulse wakes it every 4 ms to take the next sample, and it replies to any analyser blocked in read().',
+    metrics: [['4 ms', 'between samples · 250 per second'], ['~20 µs', 'per wake-up · kernel trace'], ['4', 'readers at once, each with its own position']],
+    inside: ['timer_create(): a SIGEV_PULSE every 4 ms', 'on_tick(): take the sample, stamp the time', 'io_read(): reply now, or park the reader', 'MsgReply() the moment the sample is due', 'io_unblock(): release a reader on a signal'],
+    code: ['src/qnx/ecg-adc.c', 'src/qnx/ipc.h'] },
+  ana: { x: 420, y: 206, w: 390, big: true, name: 'shockable', prio: 'FIFO 40', sched: 'SCHED_FIFO 40',
+    card: 'The analyser. Turns every sample into a decision: shock or no shock.', pipe: ['filter', 'beats', '12 features', '200 trees', 'AED advisor'],
+    desc: 'Blocks in read() on /dev/ecg0. Each sample is filtered, checked for heartbeats and classified, and the AED steps run on top.',
+    metrics: [['13 µs', 'mean time per sample · 4 ms allowed'], ['0 of 17,760', 'deadlines missed in 70 s'], ['2.5 µs', 'median wait for a CPU · kernel trace']],
+    inside: ['Band-pass filter, 1–30 Hz', 'Beat detector (Pan-Tompkins)', '12 rhythm features every 4 s', '200-tree model → shock probability', 'AED steps: charge, sync, shock, CPR'],
+    code: ['src/qnx/shockable.c', 'src/engine/shock.c', 'src/engine/advisor.c'] },
+  tel: { x: 420, y: 436, w: 270, name: 'telemetry', prio: 'RR 12', sched: 'SCHED_RR 12',
+    card: 'Display server. Reads the ring and streams it to the browser.', meta: 'falls behind? it skips frames',
+    desc: 'Reads display events from each analyser’s shared-memory ring every 20 ms and streams them to the browser over Server-Sent Events. It also runs the experiment’s load switch.',
+    metrics: [['20 ms', 'between ring reads'], ['2,048', 'events the ring holds'], ['never', 'makes the analyser wait: the ring is one-way']],
+    inside: ['drain(): copy new events from each ring', 'Check each slot’s sequence number; skip overwritten ones', 'GET /events: stream to the browser', 'GET /api/load: start or stop the busy threads'],
+    code: ['src/qnx/telemetry.c', 'src/telemetry/sse.c'] },
+  hog: { x: 96, y: 436, w: 250, dim: true, name: 'hog', prio: 'RR 10', sched: 'SCHED_RR 10',
+    card: 'Background load: 4 busy threads. Experiment only.',
+    desc: 'The load for the experiment: four threads that never stop computing, at ordinary priority. They stand in for logging, networking and user-interface work on a real device.',
+    metrics: [['4', 'busy threads on 2 vCPUs'], ['17,763 of 17,772', 'deadlines the normal-priority analyser missed against it'], ['0 of 17,760', 'missed by the real-time analyser']],
+    inside: ['Spin over a 256 KB buffer, forever', 'Started and stopped from the experiment page'],
+    code: ['src/qnx/hog.c'] },
+  slm: { x: 858, y: 82, w: 180, name: 'slm', prio: '', sched: 'QNX System Launch and Monitor',
+    card: 'Supervisor. Restarts any process that dies.', meta: 'restart ≈ 130 ms',
+    desc: 'Starts the processes in order (the analyser waits until /dev/ecg0 exists) and restarts any that die. Crash the analyser and it is back before anyone sees a gap.',
+    metrics: [['≈ 130 ms', 'analyser back after a crash'], ['32', 'samples unanalysed during the gap'], ['0', 'deadlines missed once it was back']],
+    inside: ['<SLM:waitfor> /dev/ecg0 before the analyser starts', '<SLM:depend> the analyser on the driver', '<SLM:repair>restart</SLM:repair> for every process'],
+    code: ['tools/qnx/run.sh'] },
+  web: { x: 858, y: 436, w: 180, name: 'Browser', prio: '', sched: 'on the host',
+    card: 'Monitor and experiment pages, on the host.', meta: 'http :8080',
+    desc: 'The monitor and experiment pages. They only display: nothing a browser does can reach the analyser, because the analyser never waits for the display path.',
+    metrics: [['16 s', 'ECG sweep on the monitor'], ['1 s', 'per bar in the timing record']],
+    inside: ['Message bar: analysing, charging, shock, CPR', 'ECG sweep with shock markers', 'Decision, true label and live timing record'],
+    code: ['viewer/index.html', 'viewer/experiment.html'] },
+  kernel: { name: 'procnto', sched: 'QNX 8.0 microkernel',
+    desc: 'Only the essentials run in the kernel: scheduling, message passing, timers and memory. Drivers like ecg-adc are ordinary processes, so a fault in one cannot take down the rest.',
+    metrics: [['2.5 µs', 'median from sample ready to analyser running'], ['0.33 ms', 'worst, with 4 busy threads running']],
+    inside: ['Priority scheduler: FIFO 40 always beats priority 10', 'Message passing: read() / MsgReply()', 'Timers: the 4 ms pulse', 'Shared memory: the display ring'],
+    code: ['results/trace/', 'tools/trace_report.py'] },
+};
+
+const EDGES = {
+  'adc-ana': { d: 'M346 118 H612 V198', arrow: [612, 205, 'down'], labels: [[364, 98, 'read() blocks · MsgReply when the sample is due']] },
+  'ana-tel': { d: 'M640 335 V428', arrow: [640, 435, 'down'], labels: [[652, 364, 'shared-memory ring'], [652, 378, 'the analyser never waits', 1]] },
+  'tel-web': { d: 'M690 476 H850', arrow: [857, 476, 'right'], labels: [[704, 458, 'server-sent events']] },
+  'slm-ana': { d: 'M948 186 V232 H812', faint: true, labels: [[832, 244, 'watches every process', 1]] },
+};
+
+const JOURNEYS = {
+  sample: { title: 'Follow one heartbeat sample from the driver to the screen.', steps: [
+    { h: 'Timer pulse', t: '0', d: 'The kernel’s 4 ms timer wakes ecg-adc.', nodes: ['kernel', 'adc'], dot: [221, 195] },
+    { h: 'Reply', t: '~20 µs', d: 'ecg-adc takes the sample and replies to the analyser’s blocked read().', nodes: ['adc'], edges: ['adc-ana'], dot: [612, 150] },
+    { h: 'Scheduled', t: '2.5 µs', d: 'FIFO 40 outranks the busy threads, so the analyser runs at once. Median wait, from the kernel trace.', nodes: ['ana', 'kernel'], edges: ['adc-ana'], dot: [612, 212] },
+    { h: 'Decided', t: '13 µs', d: 'Filtered, beats checked, AED step updated. Mean time from sample to decision.', nodes: ['ana'], pipe: [0, 1, 2, 3, 4], dot: [612, 300] },
+    { h: 'Published', t: 'no wait', d: 'A display event goes into the shared-memory ring. The analyser moves on.', nodes: ['ana', 'tel'], edges: ['ana-tel'], dot: [640, 384] },
+    { h: 'On screen', t: '≤ 20 ms', d: 'telemetry reads the ring and the browser draws the sample.', nodes: ['tel', 'web'], edges: ['tel-web'], dot: [858, 476] },
+  ] },
+  shock: { title: 'Follow a shock decision, from fibrillation to CPR.', steps: [
+    { h: 'Analysing', t: '0 s', d: 'Each 4 s window is classified; the last two are averaged into one 8 s decision.', nodes: ['ana'], pipe: [2, 3], dot: [612, 300] },
+    { h: 'Shock advised', t: 'after 8 s', d: 'Ventricular fibrillation on the recording: the decision crosses the threshold.', nodes: ['ana'], pipe: [3, 4], dot: [612, 300] },
+    { h: 'Charging', t: '5 s', d: 'The simulated capacitor charges. If the rhythm changes, the charge is aborted.', nodes: ['ana'], pipe: [4], dot: [612, 300] },
+    { h: 'Shock', t: 'next QRS', d: 'Regular beats? The shock fires on the next QRS onset, within 60 ms of the R wave. Fibrillation has none, so it fires at once.', nodes: ['ana', 'adc'], edges: ['adc-ana'], pipe: [1, 4], dot: [612, 212] },
+    { h: 'CPR', t: '10 s demo', d: 'Analysis pauses for the CPR period, then starts again.', nodes: ['ana'], pipe: [4], dot: [612, 300] },
+    { h: 'On screen', t: '≤ 20 ms', d: 'Each step is a state event in the ring; the monitor’s message bar follows it.', nodes: ['tel', 'web'], edges: ['ana-tel', 'tel-web'], dot: [858, 476] },
+  ] },
+  crash: { title: 'Kill the analyser mid-rescue and watch QNX bring it back.', steps: [
+    { h: 'Crash', t: '0', d: 'slay -s SEGV shockable: the analyser dies mid-stream.', nodes: ['ana'], crash: true, dot: [615, 270] },
+    { h: 'Noticed', t: 'at once', d: 'SLM is told the process has died.', nodes: ['slm'], edges: ['slm-ana'], crash: true, dot: [948, 210] },
+    { h: 'Restarted', t: '≈ 130 ms', d: 'SLM starts a new analyser at FIFO 40.', nodes: ['slm', 'ana'], edges: ['slm-ana'], dot: [812, 232] },
+    { h: 'Rejoined', t: '32 samples', d: 'It opens /dev/ecg0 at the live sample. The 32 samples during the gap were never analysed.', nodes: ['adc', 'ana'], edges: ['adc-ana'], dot: [612, 150] },
+    { h: 'No false alarm', t: '1st sample', d: 'The filter starts from the first sample’s steady state, so the restart causes no burst of false readings.', nodes: ['ana'], pipe: [0], dot: [612, 300] },
+    { h: 'On screen', t: 'notice', d: 'The monitor shows a restart notice, then carries on.', nodes: ['tel', 'web'], edges: ['ana-tel', 'tel-web'], dot: [858, 476] },
+  ] },
+};
+
+const DECISIONS = [
+  ['Message passing for the heart data', 'The analyser blocks in read() and the driver replies when the sample exists. No polling and no sleeping: it runs the moment its data does, at its own priority.', 'src/qnx/ecg-adc.c · io_read(), reply_samples()'],
+  ['A one-way ring for the display', 'Display work can be slow. The analyser writes an event and moves on, so the display can lag, starve or die without delaying a single decision.', 'src/qnx/ipc.h · tel_ring_t'],
+  ['Priorities that follow the job', 'Driver 50, analyser 40, display 12, everything else 10. Under load the kernel trace shows the analyser waiting 2.5 µs (median) for a CPU.', 'results/trace/report.json'],
+  ['A deadline on every sample', 'Each sample is timed from acquisition to decision and any over 4 ms is counted, so "real time" is measured, not assumed. Timer lateness from the VM is reported separately.', 'src/qnx/shockable.c · main()'],
+  ['Supervised, not hoped for', 'SLM starts the processes in order and restarts any that die. In testing the analyser was back in about 130 ms after a crash.', 'tools/qnx/run.sh · run.sh slm'],
+  ['One engine, two systems', 'Portable C99 with no heap, and time counted in samples. The same engine is trained and tested on Linux and runs unchanged on QNX.', 'src/engine/ · make check'],
+];
+
+const TITLES = { map: 'Four processes on one microkernel. Priority decides who runs.', trace: 'The kernel’s own record: one analyser runs at once, the other waits.', decisions: 'Six choices that make the timing hold.' };
+const ESC = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const STATIC = !/^(localhost|127\.|192\.168\.|10\.)/.test(location.hostname) && location.port !== '8080';
+const REPO = 'https://github.com/muhsin9999/qnx-shockable/blob/master/';
+
+/* ---------- build the stage ---------- */
+const svgNS = 'http://www.w3.org/2000/svg';
+const edgeEls = {};
+for (const [id, e] of Object.entries(EDGES)) {
+  const p = document.createElementNS(svgNS, 'path');
+  p.setAttribute('d', e.d); p.setAttribute('fill', 'none'); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round');
+  $('edges').appendChild(p);
+  let a = null;
+  if (e.arrow) {
+    const [x, y, dir] = e.arrow;
+    a = document.createElementNS(svgNS, 'path');
+    a.setAttribute('d', dir === 'down' ? `M${x - 5} ${y - 8} L${x + 5} ${y - 8} L${x} ${y} Z` : `M${x - 8} ${y - 5} L${x - 8} ${y + 5} L${x} ${y} Z`);
+    $('edges').appendChild(a);
+  }
+  const labs = e.labels.map(([x, y, t, sub]) => {
+    const d = document.createElement('div');
+    d.className = 'lbl'; d.style.left = x + 'px'; d.style.top = y + 'px'; d.textContent = t; d.dataset.sub = sub ? 1 : '';
+    $('labels').appendChild(d); return d;
+  });
+  edgeEls[id] = { p, a, labs, faint: e.faint };
+}
+for (const [y, w] of [[122, 1], [262, 1], [472, 1]]) {
+  const l = document.createElementNS(svgNS, 'path');
+  l.setAttribute('d', `M66 ${y} H800`); l.setAttribute('stroke', '#E4DED0'); l.setAttribute('stroke-width', w);
+  $('edges').prepend(l);
+}
+const axis = document.createElementNS(svgNS, 'path');
+axis.setAttribute('d', 'M60 52 V560'); axis.setAttribute('stroke', '#DCD6C8');
+$('edges').prepend(axis);
+
+const nodeEls = { kernel: $('n-kernel') };
+for (const [id, n] of Object.entries(NODES)) {
+  if (id === 'kernel') continue;
+  const b = document.createElement('button');
+  b.className = 'node' + (n.big ? ' big' : '') + (n.dim ? ' dim' : '');
+  b.style.left = n.x + 'px'; b.style.top = n.y + 'px'; b.style.width = n.w + 'px';
+  b.dataset.node = id;
+  b.innerHTML = `<div class="top"><span class="nm">${ESC(n.name)}</span><span class="pr">${ESC(n.prio)}</span></div>
+    <div class="ds">${ESC(n.card)}</div>` +
+    (n.pipe ? `<div class="pipe">${n.pipe.map((s, i) => `<span data-i="${i}">${ESC(s)}</span>`).join('<i>→</i>')}</div>` : '') +
+    (n.meta ? `<div class="mt">${ESC(n.meta)}</div>` : '');
+  $('nodes').appendChild(b);
+  nodeEls[id] = b;
+}
+
+function paint({ nodes = [], edges = [], pipe = [], sel = null, quiet = false }) {
+  for (const [id, el] of Object.entries(nodeEls)) {
+    el.classList.toggle('sel', id === sel || nodes.includes(id));
+    el.classList.toggle('quiet', quiet && !nodes.includes(id) && id !== 'kernel' && !NODES[id].dim);
+  }
+  for (const [id, e] of Object.entries(edgeEls)) {
+    const hot = edges.includes(id);
+    const col = hot ? '#E8501A' : e.faint ? '#A29E93' : '#16181D';
+    e.p.setAttribute('stroke', col); e.p.setAttribute('stroke-width', hot ? 2 : e.faint ? 1.2 : 1.5);
+    if (e.a) e.a.setAttribute('fill', col);
+    e.labs.forEach(l => { l.classList.toggle('hot', hot); l.classList.toggle('ink', !hot && !e.faint && !l.dataset.sub); });
+  }
+  nodeEls.ana.querySelectorAll('.pipe span').forEach(s => s.classList.toggle('hot', pipe.includes(+s.dataset.i)));
+}
+
+/* ---------- map panel ---------- */
+let selected = 'ana';
+function codeLinks(files) {
+  return files.map(f => STATIC ? `<a href="${REPO}${f}" target="_blank" rel="noopener">${ESC(f)}</a>` : `<a>${ESC(f)}</a>`).join('');
+}
+function showNode(id) {
+  selected = id;
+  const n = NODES[id];
+  $('panel').innerHTML = `
+    <div><div class="eyebrow">${id === 'kernel' ? 'The kernel' : 'Selected process'}</div>
+      <div class="ttl"><h2>${ESC(n.name)}</h2><span class="sch">${ESC(n.sched)}</span></div>
+      <p class="d">${ESC(n.desc)}</p></div><hr>
+    <div><div class="eyebrow">${id === 'web' ? 'On screen' : 'Measured on QNX'}</div>
+      ${n.metrics.map(([v, l]) => `<div class="metric"><b>${ESC(v)}</b><span>${ESC(l)}</span></div>`).join('')}</div><hr>
+    <div><div class="eyebrow">Inside</div><ol class="steps">${n.inside.map((t, i) => `<li><i>${i + 1}</i><span>${ESC(t)}</span></li>`).join('')}</ol></div><hr>
+    <div class="code"><div class="eyebrow">Code</div>${codeLinks(n.code)}</div>`;
+  paint({ sel: id, edges: id === 'ana' || id === 'adc' ? ['adc-ana'] : id === 'tel' ? ['ana-tel', 'tel-web'] : id === 'web' ? ['tel-web'] : id === 'slm' ? ['slm-ana'] : [] });
+}
+function onNodeClick(e) {
+  const b = e.target.closest('[data-node]');
+  if (!b) return;
+  if (tab === 'journeys') go('map');
+  showNode(b.dataset.node);
+}
+$('stage').addEventListener('click', onNodeClick);
+
+/* ---------- journeys ---------- */
+let jName = 'sample', jStep = 0, jTimer = null;
+const ICON = {
+  play: '<svg viewBox="0 0 24 24" fill="#F3F0E8"><path d="M7 4l13 8-13 8z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="#F3F0E8"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>',
+  back: '<svg viewBox="0 0 24 24" fill="none" stroke="#16181D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 20L9 12l10-8v16zM5 19V5"/></svg>',
+  fwd: '<svg viewBox="0 0 24 24" fill="none" stroke="#16181D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4l10 8-10 8V4zM19 5v14"/></svg>',
+};
+function renderJourney() {
+  const J = JOURNEYS[jName];
+  $('title').textContent = J.title;
+  $('panel').innerHTML = `
+    <div class="jsw">${Object.keys(JOURNEYS).map(k => `<button data-j="${k}" class="${k === jName ? 'on' : ''}">${{ sample: 'One sample', shock: 'A shock', crash: 'A crash' }[k]}</button>`).join('')}</div>
+    <ol class="jsteps">${J.steps.map((s, i) => `<li data-s="${i}"><div class="rail"><i></i><u></u></div><div class="tx"><div class="hd"><b>${ESC(s.h)}</b><span>${ESC(s.t)}</span></div><div class="ds">${ESC(s.d)}</div></div></li>`).join('')}</ol>
+    <div class="jctl"><button class="round" id="jb" aria-label="Previous step">${ICON.back}</button><button class="round fill" id="jp" aria-label="Play">${ICON.play}</button><button class="round" id="jf" aria-label="Next step">${ICON.fwd}</button><span class="pos" id="jpos"></span></div>`;
+  $('panel').querySelectorAll('[data-j]').forEach(b => b.onclick = () => { stopJ(); jName = b.dataset.j; jStep = 0; renderJourney(); });
+  $('panel').querySelectorAll('[data-s]').forEach(li => li.onclick = () => { stopJ(); setStep(+li.dataset.s); });
+  $('jb').onclick = () => { stopJ(); setStep(Math.max(0, jStep - 1)); };
+  $('jf').onclick = () => { stopJ(); setStep(Math.min(J.steps.length - 1, jStep + 1)); };
+  $('jp').onclick = () => jTimer ? stopJ() : playJ();
+  setStep(jStep);
+}
+function setStep(i) {
+  const J = JOURNEYS[jName], s = J.steps[i];
+  jStep = i;
+  $('panel').querySelectorAll('[data-s]').forEach((li, k) => { li.classList.toggle('done', k < i); li.classList.toggle('cur', k === i); });
+  $('jpos').textContent = `${i + 1} / ${J.steps.length}`;
+  const dot = $('dot');
+  dot.style.opacity = 1; dot.style.left = s.dot[0] + 'px'; dot.style.top = s.dot[1] + 'px';
+  dot.classList.toggle('crash', !!s.crash);
+  paint({ nodes: s.nodes || [], edges: s.edges || [], pipe: s.pipe || [], quiet: true });
+  $('hint').textContent = `Step ${i + 1} of ${J.steps.length}. ${s.h}: ${s.t}.`;
+}
+function playJ() {
+  const n = JOURNEYS[jName].steps.length;
+  if (jStep >= n - 1) setStep(0);
+  $('jp').innerHTML = ICON.pause; $('jp').setAttribute('aria-label', 'Pause');
+  jTimer = setInterval(() => { if (jStep >= n - 1) return stopJ(); setStep(jStep + 1); }, 2400);
+}
+function stopJ() {
+  clearInterval(jTimer); jTimer = null;
+  if ($('jp')) { $('jp').innerHTML = ICON.play; $('jp').setAttribute('aria-label', 'Play'); }
+}
+
+/* ---------- stage scaling ---------- */
+function fit() {
+  const wrap = $('stagewrap');
+  const narrow = innerWidth <= 1100;
+  const w = wrap.clientWidth, h = narrow ? Infinity : wrap.clientHeight;
+  const s = Math.min(w / 1066, h / 690, 1.3);
+  $('stage').style.transform = `translate(${Math.max(0, (w - 1066 * s) / 2)}px, ${narrow ? 0 : Math.max(0, (h - 690 * s) / 2)}px) scale(${s})`;
+  if (narrow) wrap.style.height = 690 * s + 'px'; else wrap.style.height = '';
+}
+addEventListener('resize', () => { fit(); if (tab === 'trace') drawTrace(); });
+
+/* ---------- kernel trace ---------- */
+const COL = { s: '#E8501A', a: '#16181D', h: '#D9D3C5', t: '#7A8CA5', k: '#EAE5DA' };
+const NAME = { s: 'shockable (analyser)', a: 'ecg-adc (driver)', h: 'hog (busy thread)', t: 'telemetry', k: 'kernel / idle' };
+const WIN = 24000;
+let tFrom = 300000, tTimer = null;
+const T = window.TRACE;
+function fmtUs(u) { return u >= 1000 ? (u / 1000).toFixed(u >= 10000 ? 1 : 2) + ' ms' : (u >= 10 ? Math.round(u) : u.toFixed(1)) + ' µs'; }
+if (T) {
+  $('rt-med').textContent = fmtUs(T.rt.stats.wait_us_median);
+  $('rt-sub').textContent = `worst ${fmtUs(T.rt.stats.wait_us_max)} · ${T.rt.stats.waits_over_4ms ? T.rt.stats.waits_over_4ms + ' over 4 ms' : 'none over 4 ms'}`;
+  $('nv-med').textContent = fmtUs(T.naive.stats.wait_us_median);
+  $('nv-sub').textContent = `worst ${fmtUs(T.naive.stats.wait_us_max)} · ${T.naive.stats.waits_over_4ms === T.naive.stats.analyser_wakeups ? 'all ' + T.naive.stats.waits_over_4ms : T.naive.stats.waits_over_4ms} over 4 ms`;
+}
+const hits = { rt: [], naive: [] };
+function drawLane(key, cv) {
+  const tr = T[key], dpr = devicePixelRatio || 1;
+  const W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, W, H);
+  const k = W / WIN, rowH = Math.max(26, Math.min(44, (H - 70) / 2.4)), gap = 8;
+  const top = Math.max(6, (H - (2 * rowH + gap + 12 + 18 + 30 + 18)) / 2);
+  const rows = [top, top + rowH + gap], wy = rows[1] + rowH + 12, ay = wy + 30;
+  const tag = (t, y, hgt) => {
+    g.font = '9px "IBM Plex Mono", monospace'; const tw = g.measureText(t).width;
+    g.fillStyle = 'rgba(251,250,246,.92)'; g.fillRect(W - tw - 12, y + hgt / 2 - 7, tw + 12, 14);
+    g.fillStyle = '#6E6B63'; g.textAlign = 'right'; g.fillText(t, W - 6, y + hgt / 2 + 3);
+  };
+  const h = hits[key] = [];
+  tr.cpus.forEach((runs, c) => {
+    g.fillStyle = '#F1EDE4'; g.fillRect(0, rows[c], W, rowH);
+    for (const pass of [0, 1]) for (const [a, b, code] of runs) {
+      if (b < tFrom || a > tFrom + WIN) continue;
+      const key2 = code === 's' || code === 'a' || code === 't';
+      if (key2 !== !!pass) continue;
+      const x = (Math.max(a, tFrom) - tFrom) * k;
+      let w = (Math.min(b, tFrom + WIN) - Math.max(a, tFrom)) * k;
+      if (key2) w = Math.max(w, code === 's' ? 4 : 3);
+      if (w < .3) continue;
+      g.fillStyle = COL[code]; g.fillRect(x, rows[c], w, rowH);
+      h.push({ x, w, y: rows[c], hgt: rowH, txt: `CPU ${c} · ${NAME[code]} ran ${fmtUs(b - a)}` });
+    }
+    tag('CPU ' + c, rows[c], rowH);
+  });
+  for (const [r, t] of tr.waits) {
+    if (t < tFrom || r > tFrom + WIN) continue;
+    const x = (Math.max(r, tFrom) - tFrom) * k, w = Math.max((Math.min(t, tFrom + WIN) - Math.max(r, tFrom)) * k, 3);
+    g.fillStyle = key === 'rt' ? '#2E8B57' : '#E8501A';
+    g.beginPath(); g.roundRect ? g.roundRect(x, wy, w, 18, 2) : g.rect(x, wy, w, 18); g.fill();
+    if (w > 70) { g.fillStyle = '#fff'; g.textAlign = 'left'; g.font = '9px "IBM Plex Mono", monospace'; g.fillText('waited ' + fmtUs(t - r), x + 6, wy + 12); }
+    h.push({ x, w, y: wy, hgt: 18, txt: `sample ready → analyser running: ${fmtUs(t - r)}` });
+  }
+  tag('wait', wy, 18);
+  g.textAlign = 'left';
+  for (let ms = 0; ms <= 24; ms += W < 600 ? 8 : 4) {
+    const x = Math.min(ms * 1000 * k, W - 1);
+    g.fillStyle = '#A29E93'; g.fillRect(x, ay, 1, 6);
+    g.fillStyle = '#6E6B63'; g.textAlign = ms === 24 ? 'right' : 'left';
+    g.fillText(`${Math.round(tFrom / 1000) + ms} ms`, ms === 24 ? x : x + 3, ay + 16);
+  }
+}
+function drawTrace() {
+  if (!T) return;
+  drawLane('rt', $('c-rt')); drawLane('naive', $('c-nv'));
+  $('tfrom').textContent = Math.round(tFrom / 1000) + ' ms';
+}
+$('tpos').addEventListener('input', e => { stopT(); tFrom = +e.target.value * 1000; drawTrace(); });
+$('tplay').innerHTML = ICON.play;
+$('tplay').onclick = () => tTimer ? stopT() : playT();
+function playT() {
+  $('tplay').innerHTML = ICON.pause;
+  let last = performance.now();
+  const step = now => {
+    if (!tTimer) return;
+    tFrom += (now - last) * 20; last = now;           /* 20 µs of trace per ms: 50x slower than real time */
+    if (tFrom > 966000) tFrom = 0;
+    $('tpos').value = Math.round(tFrom / 1000);
+    drawTrace();
+    tTimer = requestAnimationFrame(step);
+  };
+  tTimer = requestAnimationFrame(step);
+}
+function stopT() { if (tTimer) cancelAnimationFrame(tTimer); tTimer = null; $('tplay').innerHTML = ICON.play; }
+for (const [key, id] of [['rt', 'c-rt'], ['naive', 'c-nv']]) {
+  const cv = $(id);
+  cv.addEventListener('mousemove', e => {
+    const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    const hit = [...hits[key]].reverse().find(o => x >= o.x - 1 && x <= o.x + o.w + 1 && y >= o.y && y <= o.y + o.hgt);
+    const tip = $('tip');
+    if (!hit) { tip.style.display = 'none'; return; }
+    tip.textContent = hit.txt; tip.style.display = 'block';
+    tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 8) + 'px'; tip.style.top = e.clientY + 14 + 'px';
+  });
+  cv.addEventListener('mouseleave', () => { $('tip').style.display = 'none'; });
+}
+
+/* ---------- decisions ---------- */
+$('cards').innerHTML = DECISIONS.map(([h, p, ev], i) => `<article class="card"><div class="n">0${i + 1}</div><h3>${ESC(h)}</h3><p>${ESC(p)}</p><div class="ev">${ESC(ev)}</div></article>`).join('');
+
+/* ---------- tabs ---------- */
+let tab = 'map';
+function go(name) {
+  if (!['map', 'journeys', 'trace', 'decisions'].includes(name)) name = 'map';
+  tab = name;
+  document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === name));
+  $('v-map').classList.toggle('on', name === 'map' || name === 'journeys');
+  $('v-trace').classList.toggle('on', name === 'trace');
+  $('v-decisions').classList.toggle('on', name === 'decisions');
+  stopJ(); stopT();
+  if (name === 'map') {
+    $('title').textContent = TITLES.map; $('dot').style.opacity = 0;
+    $('hint').textContent = 'Click a process for what it does and what was measured. Orange: the path one heartbeat sample takes.';
+    showNode(selected);
+  } else if (name === 'journeys') { renderJourney(); }
+  else { $('title').textContent = TITLES[name]; }
+  if (location.hash.slice(1) !== name) history.replaceState(null, '', '#' + name);
+  requestAnimationFrame(() => { fit(); if (name === 'trace') drawTrace(); });
+}
+document.querySelectorAll('.tabs a').forEach(a => a.addEventListener('click', e => { e.preventDefault(); go(a.dataset.tab); }));
+addEventListener('hashchange', () => go(location.hash.slice(1)));
+addEventListener('keydown', e => {
+  if (tab !== 'journeys' || e.target.tagName === 'INPUT') return;
+  const n = JOURNEYS[jName].steps.length;
+  if (e.key === 'ArrowRight') { stopJ(); setStep(Math.min(n - 1, jStep + 1)); }
+  if (e.key === 'ArrowLeft') { stopJ(); setStep(Math.max(0, jStep - 1)); }
+});
+
+/* ---------- the published copy has no QNX target behind it ---------- */
+if (STATIC) {
+  $('eyebrow').textContent = 'Architecture · recorded on QNX 8.0 · QEMU x86_64';
+  const caps = { monitor: ['monitor.png', 'The monitor, captured live on QNX 8.0. It needs the QNX target to run, so this copy shows a capture.'],
+                 experiment: ['experiment.png', 'The experiment page, captured live on QNX 8.0 with the background load on.'] };
+  document.querySelectorAll('nav a[data-shot]').forEach(a => a.addEventListener('click', e => {
+    e.preventDefault();
+    const [src, cap] = caps[a.dataset.shot];
+    $('shot-img').src = src; $('shot-img').alt = cap; $('shot-cap').textContent = cap;
+    $('shot').classList.add('on');
+  }));
+  const close = () => $('shot').classList.remove('on');
+  $('shot-close').onclick = close;
+  $('shot').addEventListener('click', e => { if (e.target === $('shot')) close(); });
+  addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+}
+
+document.fonts && document.fonts.ready.then(fit);
+go(location.hash.slice(1) || 'map');
+</script>
+</body>
+</html>

@@ -7,7 +7,7 @@ cd "$(dirname "$0")/../.."
 : "${QNX_TARGET:?source ~/qnx800/qnxsdp-env.sh first}"
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
-cp build/qnx/{ecg-adc,shockable,telemetry,hog} "$QNX_TARGET/x86_64/usr/sbin/slm" tools/qnx/run.sh viewer/index.html viewer/experiment.html "$STAGE"/
+cp build/qnx/{ecg-adc,shockable,telemetry,hog} "$QNX_TARGET/x86_64/usr/sbin/slm" tools/qnx/run.sh viewer/index.html viewer/experiment.html viewer/architecture.html viewer/arch-trace.js "$STAGE"/
 for rec in cudb_cu01 vfdb_420 vfdb_418; do
     cp "data/prepared/$rec.raw" "$STAGE"/
     db=${rec%%_*}; r=${rec#*_}

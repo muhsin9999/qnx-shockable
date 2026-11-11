@@ -15,6 +15,9 @@ band is the timing record for this run, and the right-hand column shows the QNX 
 
 **Category:** Robotics & Medical. **Target:** QNX SDP 8.0 on QEMU x86_64. **Toolchain:** `qcc` (GCC 12.2, `gcc_ntox86_64`).
 
+**Interactive architecture:** [shockable-architecture.vercel.app](https://shockable-architecture.vercel.app). Explore the processes,
+replay a sample's journey, and scroll through the real QNX kernel trace in your browser, with no QNX needed.
+
 ---
 
 ## The problem
@@ -92,6 +95,16 @@ behind that each wake-up drained a backlog.
 
 ## Architecture
 
+[![The interactive architecture page: processes placed by QNX priority, the path one heartbeat sample takes, and what was measured](docs/img/architecture.png)](https://shockable-architecture.vercel.app)
+
+*[Open the interactive version](https://shockable-architecture.vercel.app). It has four tabs:*
+- *Map: click any process to see what it does and what was measured.*
+- *Journeys: replays one sample, a shock decision and a crash, step by step.*
+- *Kernel trace: scroll through the whole recorded second of scheduler events.*
+- *Decisions: why each design choice was made.*
+
+*The same page is served by the QNX target at `/architecture`.*
+
 ```
             QNX 8.0 microkernel (procnto); priorities shown
  ┌──────────────────────┐   read() on /dev/ecg0    ┌──────────────────────────┐
@@ -128,7 +141,7 @@ behind that each wake-up drained a backlog.
 | Shared-memory telemetry ring (`shm_open`, single writer, sequence numbers) | [`src/qnx/ipc.h`](src/qnx/ipc.h), `src/qnx/shockable.c`, `src/qnx/telemetry.c` |
 | Supervision and restart with QNX SLM | `run.sh slm` in [`tools/qnx/run.sh`](tools/qnx/run.sh) |
 | Background load for the experiment (`posix_spawn`, busy threads) | `src/qnx/hog.c`, `/api/load` in `src/qnx/telemetry.c` |
-| Kernel trace capture (`tracelogger`) and analysis (`traceprinter`) | [`results/trace/`](results/trace), [`tools/trace_report.py`](tools/trace_report.py) |
+| Kernel trace capture (`tracelogger`) and analysis (`traceprinter`) | [`results/trace/`](results/trace), [`tools/trace_report.py`](tools/trace_report.py), [`tools/trace_export.py`](tools/trace_export.py) |
 | QNX build | `make qnx` in [`Makefile`](Makefile) |
 | QNX image customisation (adds `sshd-auth`) | [`tools/qnx/vm/ifs_files.custom`](tools/qnx/vm/ifs_files.custom) |
 
@@ -212,6 +225,7 @@ tracelogger -w -n 0 -s 1 -f /tmp/rt-load.kev
 source ~/qnx800/qnxsdp-env.sh
 scp qnxvm:/tmp/rt-load.kev results/trace/
 python3 -I tools/trace_report.py results/trace/rt-load.kev results/trace/naive-load.kev
+.venv/bin/python -I tools/trace_export.py    # refresh the data behind the architecture page
 ```
 
 ## Build and evaluate on a Linux host
@@ -249,7 +263,7 @@ guarantees, and the monitor says so.
 src/engine/      portable C99 engine: filter, beat detector, features, model, AED advisor
 src/qnx/         QNX processes: ecg-adc (resource manager), shockable, telemetry, hog
 src/telemetry/   small HTTP + Server-Sent Events server
-viewer/          monitor and experiment pages
+viewer/          monitor, experiment and architecture pages (arch-trace.js: the kernel traces, exported)
 tools/           data download and prep, training, sync and trace analysis, QNX deploy and run scripts
 tests/           advisor state-machine tests
 results/         accuracy figures and kernel traces

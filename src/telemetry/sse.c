@@ -68,10 +68,12 @@ static void serve_page(int fd, const char *path)
     fseek(f, 0, SEEK_END);
     long len = ftell(f);
     fseek(f, 0, SEEK_SET);
+    size_t pl = strlen(path);
+    const char *type = (pl > 3 && !strcmp(path + pl - 3, ".js")) ? "text/javascript" : "text/html";
     char hdr[256];
     int h = snprintf(hdr, sizeof hdr,
-                     "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n"
-                     "Content-Length: %ld\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n", len);
+                     "HTTP/1.1 200 OK\r\nContent-Type: %s; charset=utf-8\r\n"
+                     "Content-Length: %ld\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n", type, len);
     write_all(fd, hdr, (size_t)h);
     char buf[4096];
     size_t r;
@@ -143,6 +145,8 @@ static void *client(void *arg)
         if (strncmp(target, "/events", 7) == 0) serve_events(fd);
         else if (!strcmp(target, "/") || !strcmp(target, "/index.html")) serve_page(fd, page);
         else if (!strcmp(target, "/experiment") || !strcmp(target, "/experiment.html")) serve_sibling(fd, "experiment.html");
+        else if (!strcmp(target, "/architecture") || !strcmp(target, "/architecture.html")) serve_sibling(fd, "architecture.html");
+        else if (!strcmp(target, "/arch-trace.js")) serve_sibling(fd, "arch-trace.js");
         else if (strncmp(target, "/api/", 5) == 0) serve_api(fd, target);
         else {
             const char *nf = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
