@@ -1,0 +1,6 @@
+# local/snippets/ifs_files.custom
+# Placeholder for local list of files to add to ifs
+
+# OpenSSH 10 splits authentication into sshd-auth, which the stock image omits.
+# sshd looks for it at its compiled-in path.
+/usr/libexec/sshd-auth=usr/libexec/sshd-auth

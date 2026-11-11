@@ -1,5 +1,6 @@
 # Host build (Linux) for testing the engine against PhysioNet data and for
-# developing the monitor. The QNX build uses the same engine sources; see qnx/.
+# developing the monitor. The QNX build uses the same engine sources; see the
+# qnx target at the end of this file.
 CC      ?= cc
 CFLAGS  ?= -std=c99 -O2 -Wall -Wextra -Wpedantic
 INC     = -Isrc/engine -Isrc/telemetry
