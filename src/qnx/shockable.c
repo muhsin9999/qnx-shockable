@@ -6,6 +6,12 @@
  * the moment the driver acquired it. The deadline is the sample period
  * (4 ms): a sample must be fully processed before the next one arrives.
  *
+ * Every QRS onset trigger (the moment a synchronised shock would fire) is
+ * also timed: a synchronised shock must land within 60 ms of the R wave
+ * (IEC 60601-2-4), so a trigger that is acted on more than 60 ms after its
+ * sample was acquired would put the shock outside that window, towards the
+ * T wave, where a shock can itself start ventricular fibrillation.
+ *
  * Display events go to the telemetry process through a shared-memory ring
  * that the analyser never waits on.
  *
@@ -37,6 +43,7 @@
 
 #define MAX_WIN  16384
 #define HBINS    1000                  /* latency histogram, 10 us bins */
+#define SYNC_WINDOW_NS 60000000ull     /* IEC 60601-2-4: shock within 60 ms of the R wave */
 
 static char truth[MAX_WIN][16];
 static tel_ring_t *tel;
@@ -139,6 +146,8 @@ int main(int argc, char **argv)
     static uint32_t hist[HBINS + 1];
     uint64_t max_late = 0, sum_late = 0, max_tick = 0, sec_max = 0;
     uint32_t missed = 0, nproc = 0, overruns = 0;
+    uint32_t trig = 0, trig_out = 0;   /* QRS onset triggers; those acted on > 60 ms late */
+    uint64_t trig_max = 0, trig_sum = 0;
     int16_t chunk[10];
     int nchunk = 0, nb = 0;
     char beats[256] = "", msg[TEL_DATALEN];
@@ -174,6 +183,12 @@ int main(int argc, char **argv)
             if (late > sec_max) sec_max = late;
             sum_late += late;
             if (late > period) missed++;
+            if (ev & SHOCK_EV_ONSET) {                   /* where a synchronised shock would fire */
+                trig++;
+                trig_sum += late;
+                if (late > trig_max) trig_max = late;
+                if (late > SYNC_WINDOW_NS) trig_out++;
+            }
             uint64_t bin = late / 10000;
             hist[bin > HBINS ? HBINS : bin]++;
             nproc++;
@@ -220,15 +235,19 @@ int main(int argc, char **argv)
                 snprintf(msg, sizeof msg,
                          "{\"n\":%ld,\"deadline_us\":%llu,\"max_late_us\":%.1f,\"mean_late_us\":%.1f,"
                          "\"p99_us\":%u,\"sec_max_us\":%.1f,\"missed\":%u,\"overruns\":%u,\"processed\":%u,\"tick_late_us\":%.1f,"
+                         "\"trig\":%u,\"trig_out\":%u,\"trig_max_us\":%.1f,"
                          "\"platform\":\"qnx\",\"rec\":\"%s\",\"prio\":%d,\"fifo\":%d,\"load\":\"%s%s%s\"}",
                          g, (unsigned long long)(period / 1000), max_late / 1000.0,
                          (double)sum_late / nproc / 1000.0, p99, sec_max / 1000.0, missed, overruns, nproc, max_tick / 1000.0,
+                         trig, trig_out, trig_max / 1000.0,
                          rec ? rec : "", naive ? 10 : prio, !naive, mode, load_txt ? " · " : "", load_txt ? load_txt : "");
                 publish("stats", msg);
                 sec_max = 0;
                 if (i % (60 * SHOCK_FS) == SHOCK_FS - 1)
-                    fprintf(stderr, "shockable: %u samples, worst %.1f us, mean %.1f us, p99 <= %u us, missed %u, timer late <= %.1f us\n",
-                            nproc, max_late / 1000.0, (double)sum_late / nproc / 1000.0, p99, missed, max_tick / 1000.0);
+                    fprintf(stderr, "shockable: %u samples, worst %.1f us, mean %.1f us, p99 <= %u us, missed %u, timer late <= %.1f us; "
+                            "sync triggers %u, acted on > 60 ms late %u, worst %.1f ms\n",
+                            nproc, max_late / 1000.0, (double)sum_late / nproc / 1000.0, p99, missed, max_tick / 1000.0,
+                            trig, trig_out, trig_max / 1e6);
             }
         }
     }
@@ -236,6 +255,10 @@ int main(int argc, char **argv)
             "timer late <= %.1f us, shocks %u\n",
             nproc, max_late / 1000.0, nproc ? (double)sum_late / nproc / 1000.0 : 0.0, missed, overruns,
             max_tick / 1000.0, adv.shocks);
+    fprintf(stderr, "shockable: sync triggers %u; acted on more than 60 ms after acquisition %u (%.1f%%); "
+            "mean %.2f ms, worst %.1f ms\n",
+            trig, trig_out, trig ? 100.0 * trig_out / trig : 0.0,
+            trig ? (double)trig_sum / trig / 1e6 : 0.0, trig_max / 1e6);
     close(fd);
     return 0;
 }

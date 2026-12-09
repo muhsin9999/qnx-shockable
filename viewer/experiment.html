@@ -59,6 +59,8 @@
   .unit { color: var(--muted); font-size: 12px; }
   .pair { display: flex; gap: 22px; margin-top: 14px; }
   .pair .big { font-size: 24px; }
+  .offbeat { display: block; margin-top: 14px; }
+  .offbeat-v .big { font-size: 24px; }
   .mini { position: relative; height: 40px; display: flex; align-items: flex-end; gap: 2px; margin-top: 14px; }
   .mini i { flex: 1; min-height: 2px; border-radius: 1px; background: var(--ok); visibility: hidden; }
   .mini i.bad { background: var(--alert); }
@@ -108,6 +110,8 @@
         <div><span class="mono">Worst</span><div class="v"><span class="big" data-k="worst">&ndash;</span><span class="unit">ms</span></div></div>
         <div><span class="mono">Mean</span><div class="v"><span class="big" data-k="mean">&ndash;</span><span class="unit">ms</span></div></div>
       </div>
+      <span class="mono offbeat" title="A synchronised shock fires on a QRS onset and must land within 60 ms of the R wave (IEC 60601-2-4). Later, it moves toward the T wave.">Shocks off the beat (&gt;60 ms)</span>
+      <div class="v offbeat-v"><span class="big" data-k="trigout">&ndash;</span><span class="unit" data-k="trigof"></span></div>
       <div class="mini" data-k="mini"><div class="dl"></div></div>
     </div>
   </div>
@@ -126,12 +130,14 @@
         <div><span class="mono">Worst</span><div class="v"><span class="big" data-k="worst">&ndash;</span><span class="unit">ms</span></div></div>
         <div><span class="mono">Mean</span><div class="v"><span class="big" data-k="mean">&ndash;</span><span class="unit">ms</span></div></div>
       </div>
+      <span class="mono offbeat" title="A synchronised shock fires on a QRS onset and must land within 60 ms of the R wave (IEC 60601-2-4). Later, it moves toward the T wave.">Shocks off the beat (&gt;60 ms)</span>
+      <div class="v offbeat-v"><span class="big" data-k="trigout">&ndash;</span><span class="unit" data-k="trigof"></span></div>
       <div class="mini" data-k="mini"><div class="dl"></div></div>
     </div>
   </div>
 </section>
 
-<p class="foot" id="foot">Both analysers read the same /dev/ecg0 stream at the same moment, with the same code on the same CPU: only the scheduling priority differs. Bars: worst processing time of each second against the 4 ms deadline (dark line), capped at 8 ms. Totals count from the start of the run.</p>
+<p class="foot" id="foot">Both analysers read the same /dev/ecg0 stream at the same moment, with the same code on the same CPU: only the scheduling priority differs. Bars: worst processing time of each second against the 4 ms deadline (dark line), capped at 8 ms. Totals count from the start of the run. Synced shocks off the beat: every QRS onset is where a synchronised shock would fire; one acted on more than 60 ms after its sample arrived would miss the 60 ms window after the R wave (IEC 60601-2-4) and drift toward the T wave.</p>
 
 <script>
 (() => {
@@ -228,6 +234,12 @@
       this.q('of').textContent = 'of ' + s.processed.toLocaleString();
       this.q('worst').textContent = fmtMs(s.max_late_us);
       this.q('mean').textContent = fmtMs(s.mean_late_us);
+      if (s.trig != null) {
+        const t = this.q('trigout');
+        t.textContent = s.trig_out.toLocaleString();
+        t.style.color = s.trig_out ? css('--alert') : css('--ok');
+        this.q('trigof').textContent = 'of ' + s.trig.toLocaleString() + ' beats';
+      }
     }
   }
 

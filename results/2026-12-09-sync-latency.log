@@ -1,0 +1,4 @@
+# tools/sync_latency.py on the Linux host, 2026-12-09: fast QRS-onset trigger vs annotated R waves (cudb, normal-rhythm windows)
+beats: 15833  triggered: 15095 (95.3%)  missed: 738  extra triggers: 2212
+latency after R (ms): median -12  p95 16  p99 36  max 136  min -160
+within 60 ms: 99.6%

@@ -1,0 +1,19 @@
+# run.sh slm vf on QNX 8.0; 'slay -s SEGV shockable' sent at the times below. 2026-12-09
+kill at 11:11:10
+kill at 11:11:23
+kill at 11:11:35
+## SLM and analyser output
+telemetry: monitor on port 8080, priority 12, 1 source(s)
+ecg-adc: /data/shockable/cudb_cu01.raw from 196 s, 78232 samples, 250 Hz, priority 50, serving /dev/ecg0
+shockable: analyser FIFO priority 40, reading /dev/ecg0
+shockable: 250 samples, worst 1072.1 us, mean 102.8 us, p99 <= 970 us, missed 0, timer late <= 0.0 us; sync triggers 0, acted on > 60 ms late 0, worst 0.0 ms
+slm: Component 'shockable' (pid 1962006) terminated by uncaught signal 11
+shockable: analyser FIFO priority 40, reading /dev/ecg0
+shockable: 250 samples, worst 546.7 us, mean 32.3 us, p99 <= 220 us, missed 0, timer late <= 0.0 us; sync triggers 0, acted on > 60 ms late 0, worst 0.0 ms
+slm: Component 'shockable' (pid 2011158) terminated by uncaught signal 11
+shockable: analyser FIFO priority 40, reading /dev/ecg0
+shockable: 250 samples, worst 205.1 us, mean 22.0 us, p99 <= 170 us, missed 0, timer late <= 0.0 us; sync triggers 0, acted on > 60 ms late 0, worst 0.0 ms
+slm: Component 'shockable' (pid 2060310) terminated by uncaught signal 11
+## restarts, from the monitor's event stream (last ECG sample before the crash vs the new process's first sample; ECG events come in blocks of 10 samples)
+restart: new pid 2011158, 50 samples not analysed = 200 ms
+restart: new pid 2060310, 50 samples not analysed = 200 ms

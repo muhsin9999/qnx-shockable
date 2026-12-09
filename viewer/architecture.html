@@ -302,9 +302,9 @@ const NODES = {
     inside: ['Spin over a 256 KB buffer, forever', 'Started and stopped from the experiment page'],
     code: ['src/qnx/hog.c'] },
   slm: { x: 858, y: 82, w: 180, name: 'slm', prio: '', sched: 'QNX System Launch and Monitor',
-    card: 'Supervisor. Restarts any process that dies.', meta: 'restart ≈ 130 ms',
+    card: 'Supervisor. Restarts any process that dies.', meta: 'restart ≈ 200 ms',
     desc: 'Starts the processes in order (the analyser waits until /dev/ecg0 exists) and restarts any that die. Crash the analyser and it is back before anyone sees a gap.',
-    metrics: [['≈ 130 ms', 'analyser back after a crash'], ['32', 'samples unanalysed during the gap'], ['0', 'deadlines missed once it was back']],
+    metrics: [['≈ 200 ms', 'analyser back after a crash'], ['50', 'samples unanalysed during the gap'], ['0', 'deadlines missed once it was back']],
     inside: ['<SLM:waitfor> /dev/ecg0 before the analyser starts', '<SLM:depend> the analyser on the driver', '<SLM:repair>restart</SLM:repair> for every process'],
     code: ['tools/qnx/run.sh'] },
   web: { x: 858, y: 436, w: 180, name: 'Browser', prio: '', sched: 'on the host',
@@ -347,7 +347,7 @@ const JOURNEYS = {
   crash: { title: 'Kill the analyser mid-rescue and watch QNX bring it back.', steps: [
     { h: 'Crash', t: '0', d: 'slay -s SEGV shockable: the analyser dies mid-stream.', nodes: ['ana'], crash: true, dot: [615, 270] },
     { h: 'Noticed', t: 'at once', d: 'SLM is told the process has died.', nodes: ['slm'], edges: ['slm-ana'], crash: true, dot: [948, 210] },
-    { h: 'Restarted', t: '≈ 130 ms', d: 'SLM starts a new analyser at FIFO 40.', nodes: ['slm', 'ana'], edges: ['slm-ana'], dot: [812, 232] },
+    { h: 'Restarted', t: '≈ 200 ms', d: 'SLM starts a new analyser at FIFO 40.', nodes: ['slm', 'ana'], edges: ['slm-ana'], dot: [812, 232] },
     { h: 'Rejoined', t: '32 samples', d: 'It opens /dev/ecg0 at the live sample. The 32 samples during the gap were never analysed.', nodes: ['adc', 'ana'], edges: ['adc-ana'], dot: [612, 150] },
     { h: 'No false alarm', t: '1st sample', d: 'The filter starts from the first sample’s steady state, so the restart causes no burst of false readings.', nodes: ['ana'], pipe: [0], dot: [612, 300] },
     { h: 'On screen', t: 'notice', d: 'The monitor shows a restart notice, then carries on.', nodes: ['tel', 'web'], edges: ['ana-tel', 'tel-web'], dot: [858, 476] },
@@ -359,7 +359,7 @@ const DECISIONS = [
   ['A one-way ring for the display', 'Display work can be slow. The analyser writes an event and moves on, so the display can lag, starve or die without delaying a single decision.', 'src/qnx/ipc.h · tel_ring_t'],
   ['Priorities that follow the job', 'Driver 50, analyser 40, display 12, everything else 10. Under load the kernel trace shows the analyser waiting 2.5 µs (median) for a CPU.', 'results/trace/report.json'],
   ['A deadline on every sample', 'Each sample is timed from acquisition to decision and any over 4 ms is counted, so "real time" is measured, not assumed. Timer lateness from the VM is reported separately.', 'src/qnx/shockable.c · main()'],
-  ['Supervised, not hoped for', 'SLM starts the processes in order and restarts any that die. In testing the analyser was back in about 130 ms after a crash.', 'tools/qnx/run.sh · run.sh slm'],
+  ['Supervised, not hoped for', 'SLM starts the processes in order and restarts any that die. In testing the analyser was back in about 200 ms after a crash.', 'tools/qnx/run.sh · run.sh slm'],
   ['One engine, two systems', 'Portable C99 with no heap, and time counted in samples. The same engine is trained and tested on Linux and runs unchanged on QNX.', 'src/engine/ · make check'],
 ];
 

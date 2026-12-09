@@ -9,7 +9,8 @@
 #   run.sh experiment [demo]
 #     two analysers read the same /dev/ecg0 at once: one at ordinary
 #     priority 10, one at SCHED_FIFO 40. The load is switched on and off
-#     from the experiment page (http://<target>:8080/experiment).
+#     from the experiment page (http://<target>:8080/experiment). Each
+#     analyser logs to /tmp/shockable-naive.log and /tmp/shockable-rt.log.
 #   run.sh slm [demo]
 #     the RT system launched and supervised by QNX SLM (System Launch and
 #     Monitor): any process that dies is restarted. Try: slay -s SEGV shockable
@@ -54,8 +55,9 @@ if [ "$MODE" = experiment ]; then
       -R /shockable-tel-naive:naive -R /shockable-tel-rt:rt &
   ./ecg-adc -r $REC.raw -s $START -l &
   waitfor /dev/ecg0 5
-  ./shockable -n -s $START -t labels.csv -r $REC -T /shockable-tel-naive &
-  exec ./shockable -p 40 -s $START -t labels.csv -r $REC -T /shockable-tel-rt
+  # Each analyser keeps its own log, so their summaries don't interleave.
+  ./shockable -n -s $START -t labels.csv -r $REC -T /shockable-tel-naive 2>/tmp/shockable-naive.log &
+  exec ./shockable -p 40 -s $START -t labels.csv -r $REC -T /shockable-tel-rt 2>/tmp/shockable-rt.log
 fi
 ./telemetry -w /data/shockable/index.html &
 ./ecg-adc -r $REC.raw -s $START -l &

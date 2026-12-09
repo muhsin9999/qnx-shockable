@@ -18,6 +18,21 @@ band is the timing record for this run, and the right-hand column shows the QNX 
 **Interactive architecture:** [shockable-architecture.vercel.app](https://shockable-architecture.vercel.app). Explore the processes,
 replay a sample's journey, and scroll through the real QNX kernel trace in your browser, with no QNX needed.
 
+**What it shows, in one table.** The same heart (PhysioNet vfdb 420, ventricular tachycardia), the same code, the same
+CPU load (four busy threads), for 5 minutes. Only the scheduling priority differs. [Log](results/2026-12-09-experiment-vt-load.log).
+
+| | Normal priority | **Real-time on QNX** |
+|---|---|---|
+| Samples analysed late (4 ms deadline) | 75,231 of 76,538 | **0** of 76,538 |
+| Synchronised shocks that would land more than 60 ms after the heartbeat | **6 of 448** (worst: 832 ms late) | **0** of 448 (worst: 0.2 ms) |
+| Shock decisions | 10 | 10 (identical) |
+
+A synchronised shock has to land on the heartbeat: the standard allows 60 ms after the R wave (IEC 60601-2-4),
+because a shock that lands later, on the T wave, can itself start ventricular fibrillation. At normal priority the
+analyser reaches the right decision, just too late: about 1 synchronised shock in 75 would have arrived off the beat,
+one of them nearly a whole heartbeat late. Most ECG projects measure how fast the software is; this one measures
+whether the shock lands where the patient needs it.
+
 ---
 
 ## The problem
@@ -48,12 +63,17 @@ assessed against IEC 62304. Shockable shows those properties doing real work in 
 - **Analyses every sample in real time.** `shockable` filters the signal (1–30 Hz), detects heartbeats
   (a Pan-Tompkins style detector), computes 12 rhythm features every 4 seconds and classifies the rhythm
   with a 200-tree gradient-boosted model compiled into C. Portable C99, no heap allocation.
+- **Keeps the AI on a leash.** The machine-learning model runs inside the real-time analyser with a
+  fixed cost (no allocation, no I/O; about 21 µs per sample on average, including the filter and detector),
+  and it never fires anything itself: its advice becomes a shock only through the AED state machine,
+  which waits for a confirmed decision, charges, and aborts if the rhythm changes. The model is fast to
+  replace; the safety logic and the timing guarantees around it are not.
 - **Runs the AED protocol.** Analyse → charge (5 s) → ready → shock → CPR, or no shock → CPR. If the
   rhythm changes while charging, the charge is aborted.
 - **Synchronises the shock when the rhythm is organised.** If the last five QRS onsets are regular, the
   shock fires on the next QRS onset; otherwise (VF) it fires straight away.
-- **Survives a crash.** Under QNX SLM (System Launch and Monitor), a killed analyser is restarted in about
-  130 ms and rejoins the live ECG stream.
+- **Survives a crash.** Under QNX SLM (System Launch and Monitor), a killed analyser is restarted and back
+  on the live ECG stream in about 200 ms.
 - **Shows it all on a monitor.** A browser screen styled on a real monitor-defibrillator: the
   message bar, a 16-second ECG sweep, heart rate, the decision, the true label from the recording, and
   a live timing record. It is served by a low-priority process that the analyser never waits for.
@@ -63,22 +83,23 @@ assessed against IEC 62304. Shockable shows those properties doing real work in 
 
 ## Why QNX: the same heart, two priorities
 
-![Experiment page: with background load on, the normal-priority analyser missed 4,818 of 8,750 deadlines; the real-time one missed 1](docs/img/experiment.png)
+![Experiment page: with background load on, the normal-priority analyser missed 35,252 of 36,000 deadlines and 3 of 206 synchronised shocks would have landed off the beat; the real-time one missed 1 deadline and 0 shocks](docs/img/experiment.png)
 
 Both analysers read the same `/dev/ecg0` stream with the same code on the same CPUs. Only the scheduling
 priority differs. The load is four busy threads at ordinary priority 10.
 
-**Measured on QNX 8.0 (QEMU, 2 vCPUs), 70 s each, with the load on throughout:**
+**Measured on QNX 8.0 (QEMU, 2 vCPUs), both at once for 5 minutes, with the load on throughout**
+([log](results/2026-12-09-experiment-vt-load.log); an earlier 70 s run gave 17,763 of 17,772 and 0 of 17,760):
 
 | Analyser | Deadlines missed (4 ms) | Mean time per sample | Worst |
 |---|---|---|---|
-| Normal priority (`SCHED_OTHER`, 10) | 17,763 of 17,772 | 13 ms | 458 ms |
-| Real-time priority (`SCHED_FIFO`, 40) | **0 of 17,760** | **13 µs** | 1.08 ms |
+| Normal priority (`SCHED_OTHER`, 10) | 75,231 of 76,538 | 17 ms | 961 ms |
+| Real-time priority (`SCHED_FIFO`, 40) | **0 of 76,538** | **21 µs** | 3.7 ms |
 
 Time is measured from the moment the driver acquired a sample to the moment the decision for it was
-finished. In the screenshot above (load switched on part-way through the run), the real-time lane missed
-one deadline: 5.67 ms against the 4 ms limit. That run was being screen-recorded by a browser on the same
-host machine, which is the likely cause.
+finished. In the screenshot above (VT recording, load on), the real-time lane missed one deadline: 4.49 ms against the
+4 ms limit. A headless browser was capturing the page on the same host machine at the time, which is the likely
+cause; the 5-minute logged run above, with no browser capturing, missed none.
 
 **The kernel trace shows why.** QNX's `tracelogger` recorded one second of scheduler events under load,
 and `tools/trace_report.py` measures how long the analyser waited for a CPU each time a sample arrived:
@@ -147,15 +168,17 @@ behind that each wake-up drained a backlog.
 
 ## Results
 
-**Timing on QNX** (above): 0 of 17,760 deadlines missed at real-time priority under load, against
-17,763 of 17,772 at normal priority.
+**Timing on QNX** (above): 0 of 76,538 deadlines missed at real-time priority under load, against
+75,231 of 76,538 at normal priority. Synchronised shocks more than 60 ms off the heartbeat: 0 of 448
+against 6 of 448.
 
-**Crash recovery under SLM:** after `slay -s SEGV shockable`, SLM restarted the analyser in about
-130 ms. 32 samples went unanalysed during the gap, and no deadline was missed once it was back. The
+**Crash recovery under SLM:** after `slay -s SEGV shockable`, SLM restarted the analyser and it was back
+on the live stream about 200 ms later (50 samples unanalysed, measured on two crashes; an earlier run
+measured about 130 ms). No deadline was missed once it was back. [Log](results/2026-12-09-slm-restart.log). The
 monitor shows a restart notice. The digital filter is primed on its first sample, so a restart does not
 produce a burst of false readings.
 
-**Synchronised shock:** in the VT demo (PhysioNet vfdb 420), the device delivered two synchronised
+**Synchronised shock:** [sync accuracy log](results/2026-12-09-sync-latency.log). In the VT demo (PhysioNet vfdb 420), the device delivered two synchronised
 shocks, then fell back to an immediate shock when the rhythm stopped being regular. Measured over
 15,833 annotated beats in the Creighton database, the fast QRS trigger fired for 95.3% of beats, and
 99.6% of those triggers came within 60 ms of the R wave (median 12 ms *before* the R peak, because
