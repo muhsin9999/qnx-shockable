@@ -640,6 +640,7 @@ addEventListener('keydown', e => {
 /* ---------- the published copy has no QNX target behind it ---------- */
 if (STATIC) {
   $('eyebrow').textContent = 'Architecture · recorded on QNX 8.0 · QEMU x86_64';
+  document.querySelector('nav a.on').setAttribute('href', '#map');   // this page is the site's home
   const caps = { monitor: ['monitor.png', 'The monitor, captured live on QNX 8.0. It needs the QNX target to run, so this copy shows a capture.'],
                  experiment: ['experiment.png', 'The experiment page, captured live on QNX 8.0 with the background load on.'] };
   document.querySelectorAll('nav a[data-shot]').forEach(a => a.addEventListener('click', e => {

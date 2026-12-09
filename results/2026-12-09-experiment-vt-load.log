@@ -1,50 +1,55 @@
-# run.sh experiment vt on QNX 8.0 (QEMU+KVM in WSL2, 2 vCPUs), PhysioNet vfdb 420 from 1492 s; 4 busy threads at priority 10 started 6 s in and kept on for 300 s. 2026-12-09
-# Each analyser's own log. 'sync triggers' = QRS onsets, where a synchronised shock would fire; 'acted on more than 60 ms after acquisition' = would miss the IEC 60601-2-4 window.
-## normal priority (SCHED_OTHER 10): /tmp/shockable-naive.log
+# run.sh experiment vt on QNX 8.0 (QEMU+KVM in WSL2, 2 vCPUs), PhysioNet vfdb 420 from 1492 s; 4 busy threads at priority 10 started 6 s in and kept on for 300 s. 2026-12-09, final build (ecg-adc on a _NTO_CHF_FIXED_PRIORITY channel; analyser mlockall).
+# 'sync triggers' = QRS onsets, where a synchronised shock would fire; 'acted on more than 60 ms after acquisition' = would miss the IEC 60601-2-4 window.
+# 'timer late' up to 2.6 s: the VM itself stalled during this run (nested QEMU/WSL2/Hyper-V).
+## normal priority (SCHED_OTHER 10)
 shockable: analyser at normal priority 10, reading /dev/ecg0
-shockable: 250 samples, worst 333.5 us, mean 30.4 us, p99 <= 170 us, missed 0, timer late <= 0.0 us; sync triggers 0, acted on > 60 ms late 0, worst 0.0 ms
+shockable: 250 samples, worst 238.0 us, mean 33.5 us, p99 <= 190 us, missed 0, timer late <= 0.0 us; sync triggers 0, acted on > 60 ms late 0, worst 0.0 ms
 shockable: SHOCK (synchronised) at sample 376521
 shockable: SHOCK (synchronised) at sample 382555
-shockable: 15250 samples, worst 226925.3 us, mean 9400.7 us, p99 <= 10010 us, missed 14014, timer late <= 22150.8 us; sync triggers 114, acted on > 60 ms late 0, worst 17.0 ms
+shockable: 15250 samples, worst 294514.9 us, mean 9970.8 us, p99 <= 10010 us, missed 14018, timer late <= 1147538.5 us; sync triggers 114, acted on > 60 ms late 0, worst 16.9 ms
 shockable: SHOCK (unsynchronised) at sample 388499
 shockable: SHOCK (unsynchronised) at sample 394499
 shockable: SHOCK (unsynchronised) at sample 400499
-shockable: 30250 samples, worst 960153.9 us, mean 13809.1 us, p99 <= 10010 us, missed 29008, timer late <= 22811.6 us; sync triggers 157, acted on > 60 ms late 2, worst 832.1 ms
+shockable: 30250 samples, worst 947014.5 us, mean 14131.1 us, p99 <= 10010 us, missed 29006, timer late <= 1892858.3 us; sync triggers 157, acted on > 60 ms late 2, worst 815.1 ms
 shockable: SHOCK (unsynchronised) at sample 406499
 shockable: SHOCK (unsynchronised) at sample 412499
-shockable: 45250 samples, worst 960153.9 us, mean 14917.6 us, p99 <= 10010 us, missed 43991, timer late <= 85860.5 us; sync triggers 260, acted on > 60 ms late 3, worst 832.1 ms
+shockable: 45250 samples, worst 1124786.9 us, mean 16436.3 us, p99 <= 10010 us, missed 43995, timer late <= 2424553.7 us; sync triggers 260, acted on > 60 ms late 3, worst 815.1 ms
 shockable: SHOCK (unsynchronised) at sample 418499
 shockable: SHOCK (unsynchronised) at sample 424499
 shockable: SHOCK (unsynchronised) at sample 430499
-shockable: 60250 samples, worst 960153.9 us, mean 15688.9 us, p99 <= 10010 us, missed 58965, timer late <= 164466.9 us; sync triggers 366, acted on > 60 ms late 4, worst 832.1 ms
-shockable: 75250 samples, worst 961047.1 us, mean 16006.4 us, p99 <= 10010 us, missed 73951, timer late <= 390511.6 us; sync triggers 439, acted on > 60 ms late 5, worst 832.1 ms
-shockable: stopped after 76538 samples; worst 961047.1 us, mean 17354.7 us, missed 75231, overruns 0, timer late <= 392787.7 us, shocks 10
-shockable: sync triggers 448; acted on more than 60 ms after acquisition 6 (1.3%); mean 13.63 ms, worst 832.1 ms
-## real-time (SCHED_FIFO 40): /tmp/shockable-rt.log
+shockable: 60250 samples, worst 1124786.9 us, mean 17122.8 us, p99 <= 10010 us, missed 58978, timer late <= 2467114.1 us; sync triggers 366, acted on > 60 ms late 4, worst 815.1 ms
+shockable: 75250 samples, worst 1124786.9 us, mean 17088.8 us, p99 <= 10010 us, missed 73968, timer late <= 2618888.3 us; sync triggers 439, acted on > 60 ms late 5, worst 815.1 ms
+shockable: stopped after 76989 samples; worst 1124786.9 us, mean 18450.9 us, missed 75699, overruns 0, timer late <= 2637167.2 us, shocks 10
+shockable: sync triggers 451; acted on more than 60 ms after acquisition 6 (1.3%); mean 13.79 ms, worst 815.1 ms
+## real-time (SCHED_FIFO 40)
 shockable: analyser FIFO priority 40, reading /dev/ecg0
-shockable: 250 samples, worst 212.7 us, mean 19.1 us, p99 <= 150 us, missed 0, timer late <= 0.0 us; sync triggers 0, acted on > 60 ms late 0, worst 0.0 ms
+shockable: 250 samples, worst 226.6 us, mean 22.0 us, p99 <= 180 us, missed 0, timer late <= 0.0 us; sync triggers 0, acted on > 60 ms late 0, worst 0.0 ms
 shockable: SHOCK (synchronised) at sample 376521
 shockable: SHOCK (synchronised) at sample 382555
-shockable: 15250 samples, worst 1898.8 us, mean 21.9 us, p99 <= 180 us, missed 0, timer late <= 22150.8 us; sync triggers 114, acted on > 60 ms late 0, worst 0.2 ms
+shockable: 15250 samples, worst 6229.0 us, mean 23.3 us, p99 <= 150 us, missed 1, timer late <= 1147538.5 us; sync triggers 114, acted on > 60 ms late 0, worst 0.2 ms
 shockable: SHOCK (unsynchronised) at sample 388499
 shockable: SHOCK (unsynchronised) at sample 394499
 shockable: SHOCK (unsynchronised) at sample 400499
-shockable: 30250 samples, worst 2024.9 us, mean 19.7 us, p99 <= 140 us, missed 0, timer late <= 22811.6 us; sync triggers 157, acted on > 60 ms late 0, worst 0.2 ms
+shockable: 30250 samples, worst 6229.0 us, mean 23.9 us, p99 <= 160 us, missed 2, timer late <= 1892858.3 us; sync triggers 157, acted on > 60 ms late 0, worst 0.3 ms
 shockable: SHOCK (unsynchronised) at sample 406499
 shockable: SHOCK (unsynchronised) at sample 412499
-shockable: 45250 samples, worst 3696.8 us, mean 19.4 us, p99 <= 120 us, missed 0, timer late <= 85860.5 us; sync triggers 260, acted on > 60 ms late 0, worst 0.2 ms
+shockable: 45250 samples, worst 6229.0 us, mean 23.8 us, p99 <= 150 us, missed 2, timer late <= 2424553.7 us; sync triggers 260, acted on > 60 ms late 0, worst 0.3 ms
 shockable: SHOCK (unsynchronised) at sample 418499
 shockable: SHOCK (unsynchronised) at sample 424499
 shockable: SHOCK (unsynchronised) at sample 430499
-shockable: 60250 samples, worst 3736.2 us, mean 19.4 us, p99 <= 110 us, missed 0, timer late <= 164466.9 us; sync triggers 366, acted on > 60 ms late 0, worst 0.2 ms
-shockable: 75250 samples, worst 3736.2 us, mean 20.6 us, p99 <= 120 us, missed 0, timer late <= 390511.6 us; sync triggers 439, acted on > 60 ms late 0, worst 0.2 ms
-shockable: stopped after 76538 samples; worst 3736.2 us, mean 20.6 us, missed 0, overruns 0, timer late <= 392787.7 us, shocks 10
-shockable: sync triggers 448; acted on more than 60 ms after acquisition 0 (0.0%); mean 0.02 ms, worst 0.2 ms
+shockable: 60250 samples, worst 6229.0 us, mean 22.7 us, p99 <= 140 us, missed 3, timer late <= 2467114.1 us; sync triggers 366, acted on > 60 ms late 0, worst 0.3 ms
+shockable: 75250 samples, worst 6229.0 us, mean 21.7 us, p99 <= 130 us, missed 3, timer late <= 2618888.3 us; sync triggers 439, acted on > 60 ms late 0, worst 0.3 ms
+shockable: stopped after 76989 samples; worst 6229.0 us, mean 21.7 us, missed 3, overruns 0, timer late <= 2637167.2 us, shocks 10
+shockable: sync triggers 451; acted on more than 60 ms after acquisition 0 (0.0%); mean 0.02 ms, worst 0.3 ms
+## pidin during the run (ecg-adc keeps priority 50)
+ 4407318 ./shockable                                                                       40f 
+ 4468760 ./ecg-adc                                                                         50f 
+ 4485145 ./shockable                                                                       10o 
 ## shared startup output
-ecg-adc: vfdb_420.raw from 1492 s, 152000 samples, 250 Hz, priority 50, serving /dev/ecg0
 telemetry: monitor on port 8080, priority 12, 2 source(s)
-ecg-adc: 15000 samples, worst timer jitter 22150.8 us
-ecg-adc: 30000 samples, worst timer jitter 22811.6 us
-ecg-adc: 45000 samples, worst timer jitter 85860.5 us
-ecg-adc: 60000 samples, worst timer jitter 151389.6 us
-ecg-adc: 75000 samples, worst timer jitter 390511.6 us
+ecg-adc: vfdb_420.raw from 1492 s, 152000 samples, 250 Hz, priority 50, serving /dev/ecg0
+ecg-adc: 15000 samples, worst timer jitter 1147538.5 us
+ecg-adc: 30000 samples, worst timer jitter 1748306.9 us
+ecg-adc: 45000 samples, worst timer jitter 2424553.7 us
+ecg-adc: 60000 samples, worst timer jitter 2467114.1 us
+ecg-adc: 75000 samples, worst timer jitter 2618888.3 us

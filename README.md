@@ -23,14 +23,16 @@ CPU load (four busy threads), for 5 minutes. Only the scheduling priority differ
 
 | | Normal priority | **Real-time on QNX** |
 |---|---|---|
-| Samples analysed late (4 ms deadline) | 75,231 of 76,538 | **0** of 76,538 |
-| Synchronised shocks that would land more than 60 ms after the heartbeat | **6 of 448** (worst: 832 ms late) | **0** of 448 (worst: 0.2 ms) |
+| Samples analysed late (4 ms deadline) | 75,699 of 76,989 | **3** of 76,989 (worst 6.2 ms) |
+| Heartbeats where a synchronised shock would fire (QRS onsets), handled more than 60 ms late | **6 of 451** (worst: 815 ms) | **0** of 451 (worst: 0.3 ms) |
 | Shock decisions | 10 | 10 (identical) |
 
 A synchronised shock has to land on the heartbeat: the standard allows 60 ms after the R wave (IEC 60601-2-4),
 because a shock that lands later, on the T wave, can itself start ventricular fibrillation. At normal priority the
 analyser reaches the right decision, just too late: about 1 synchronised shock in 75 would have arrived off the beat,
-one of them nearly a whole heartbeat late. Most ECG projects measure how fast the software is; this one measures
+some of them nearly a whole heartbeat late. (The VM itself stalled for up to 2.6 s during this run, which is the
+likely cause of the real-time lane's 3 late samples; an earlier run, on the build before the fix described under
+"Found in review", missed none: [log](results/2026-12-09-experiment-vt-load-before-fix.log).) Most ECG projects measure how fast the software is; this one measures
 whether the shock lands where the patient needs it.
 
 ---
@@ -93,8 +95,8 @@ priority differs. The load is four busy threads at ordinary priority 10.
 
 | Analyser | Deadlines missed (4 ms) | Mean time per sample | Worst |
 |---|---|---|---|
-| Normal priority (`SCHED_OTHER`, 10) | 75,231 of 76,538 | 17 ms | 961 ms |
-| Real-time priority (`SCHED_FIFO`, 40) | **0 of 76,538** | **21 µs** | 3.7 ms |
+| Normal priority (`SCHED_OTHER`, 10) | 75,699 of 76,989 | 18 ms | 1.1 s |
+| Real-time priority (`SCHED_FIFO`, 40) | **3 of 76,989** | **22 µs** | 6.2 ms |
 
 Time is measured from the moment the driver acquired a sample to the moment the decision for it was
 finished. In the screenshot above (VT recording, load on), the real-time lane missed one deadline: 4.49 ms against the
@@ -157,7 +159,8 @@ behind that each wake-up drained a backlog.
 | Blocking read answered later: `_RESMGR_NOREPLY`, then `MsgReply` when the sample is due | `io_read()`, `reply_samples()` in `src/qnx/ecg-adc.c` |
 | Unblocking a parked reader on signal or timeout | `io_unblock()` in `src/qnx/ecg-adc.c` |
 | 4 ms acquisition clock: `timer_create` with a `SIGEV_PULSE`, handled by `pulse_attach` | `on_tick()` and `main()` in `src/qnx/ecg-adc.c` |
-| Real-time scheduling: `SCHED_FIFO` driver and analyser, `SCHED_RR` display | `src/qnx/ecg-adc.c`, [`src/qnx/shockable.c`](src/qnx/shockable.c), `src/qnx/telemetry.c` |
+| Driver channel with `_NTO_CHF_FIXED_PRIORITY`, so serving a low-priority reader can't lower it | `main()` in `src/qnx/ecg-adc.c` |
+| Real-time scheduling: `SCHED_FIFO` driver and analyser (memory locked with `mlockall`), `SCHED_RR` display | `src/qnx/ecg-adc.c`, [`src/qnx/shockable.c`](src/qnx/shockable.c), `src/qnx/telemetry.c` |
 | Per-sample deadline measurement (`CLOCK_MONOTONIC`, acquisition → decision) | `main()` loop in `src/qnx/shockable.c` |
 | Shared-memory telemetry ring (`shm_open`, single writer, sequence numbers) | [`src/qnx/ipc.h`](src/qnx/ipc.h), `src/qnx/shockable.c`, `src/qnx/telemetry.c` |
 | Supervision and restart with QNX SLM | `run.sh slm` in [`tools/qnx/run.sh`](tools/qnx/run.sh) |
@@ -168,9 +171,14 @@ behind that each wake-up drained a backlog.
 
 ## Results
 
-**Timing on QNX** (above): 0 of 76,538 deadlines missed at real-time priority under load, against
-75,231 of 76,538 at normal priority. Synchronised shocks more than 60 ms off the heartbeat: 0 of 448
-against 6 of 448.
+**Timing on QNX** (above): 3 of 76,989 deadlines missed at real-time priority under load (during VM
+stalls), against 75,699 of 76,989 at normal priority. Heartbeats where a synchronised shock would have been
+handled more than 60 ms late: 0 of 451 against 6 of 451.
+
+**Found in review: the driver must not inherit its reader's priority.** A QNX server thread normally runs at
+the priority of the client whose message it is handling. `ecg-adc` serves both analysers, so a read from the
+normal-priority one dropped it to priority 10, where the busy threads could delay the next 4 ms tick for both.
+It now creates its channel with `_NTO_CHF_FIXED_PRIORITY` and stays at 50 (`pidin` output is in the log).
 
 **Crash recovery under SLM:** after `slay -s SEGV shockable`, SLM restarted the analyser and it was back
 on the live stream about 200 ms later (50 samples unanalysed, measured on two crashes; an earlier run

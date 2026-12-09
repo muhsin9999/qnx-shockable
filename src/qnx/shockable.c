@@ -127,6 +127,9 @@ int main(int argc, char **argv)
     if (naive) snprintf(mode, sizeof mode, "analyser at normal priority 10");
     else       snprintf(mode, sizeof mode, "analyser FIFO priority %d", prio);
 
+    /* Real-time process: keep every page in RAM so no sample waits for a page fault. */
+    if (!naive && mlockall(MCL_CURRENT | MCL_FUTURE) == -1) perror("mlockall");
+
     signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);
     open_telemetry(tel_name);

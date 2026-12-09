@@ -9,7 +9,12 @@
  * immediately and runs at its own (higher or lower) priority.
  *
  * Everything runs in one thread: the timer arrives as a pulse on the same
- * channel as client messages, at the priority given with -p.
+ * channel as client messages, at the priority given with -p. The channel is
+ * created with _NTO_CHF_FIXED_PRIORITY, so the thread stays at that priority
+ * while it handles a client's read(). Without it, QNX would run the thread at
+ * the client's priority: a normal-priority reader would drop the driver to
+ * priority 10, where busy threads at the same priority could delay the next
+ * tick for every reader, the real-time analyser included.
  *
  *   ecg-adc -r cudb_cu01.raw [-s START_SEC] [-p PRIO] [-l]
  *
@@ -210,8 +215,10 @@ int main(int argc, char **argv)
     struct sched_param sp = { .sched_priority = prio };
     if (sched_setscheduler(0, SCHED_FIFO, &sp) == -1) perror("sched_setscheduler");
 
-    dispatch_t *dpp = dispatch_create();
-    if (!dpp) { perror("dispatch_create"); return 1; }
+    int chid = ChannelCreate(_NTO_CHF_DISCONNECT | _NTO_CHF_UNBLOCK | _NTO_CHF_FIXED_PRIORITY);
+    if (chid == -1) { perror("ChannelCreate"); return 1; }
+    dispatch_t *dpp = dispatch_create_channel(chid, 0);
+    if (!dpp) { perror("dispatch_create_channel"); return 1; }
 
     static resmgr_connect_funcs_t cfuncs;
     static resmgr_io_funcs_t      iofuncs;
